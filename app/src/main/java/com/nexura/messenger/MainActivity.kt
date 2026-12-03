@@ -591,46 +591,23 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         }
                         }
                         if (homeTab == "chats") {
-                        Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Недавние", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text("${visibleChats.size} чатов", color = SecondaryText, fontSize = 12.sp)
-                        }
-                        if (error.isNotBlank()) Text(error, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
-                        if (visibleChats.isEmpty()) {
-                            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Box(Modifier.size(76.dp).clip(CircleShape).background(Surface2), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.ChatBubbleOutline, null, tint = Accent, modifier = Modifier.size(34.dp))
-                                    }
-                                    Text(if (busy) "Загружаем чаты…" else if (chatFilter.isNotBlank()) "Ничего не найдено" else "Здесь пока тихо", color = MainText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
-                                    Text(if (chatFilter.isNotBlank()) "Попробуйте изменить запрос" else "Найдите человека через вкладку «Поиск» и начните разговор", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                                    if (chatFilter.isBlank() && !busy) {
-                                        TextButton(onClick = { homeTab = "search" }) { Text("Найти собеседника") }
-                                    }
-                                }
-                            }
-                        } else {
-                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
-                                items(visibleChats, key = { it.id }) { chat ->
-                                    Row(
-                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { openChat(chat) }.padding(vertical = 13.dp, horizontal = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (chat.kind == "group") GroupAvatar() else Avatar(chat.title, chat.avatar)
-                                        Column(Modifier.weight(1f).padding(start = 13.dp)) {
-                                            Text(chat.title, color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
-                                            Text(if (chat.kind == "group") "Групповой чат · Открыть переписку" else "Личный чат · Открыть переписку", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 1)
-                                        }
-                                        if (chat.unreadCount > 0) {
-                                            Box(Modifier.clip(CircleShape).background(Accent).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                                                Text(chat.unreadCount.coerceAtMost(99).toString(), color = Bg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                        } else Text("›", color = SecondaryText, fontSize = 24.sp)
-                                    }
-                                    HorizontalDivider(color = Surface1)
-                                }
-                            }
-                        }
+                            NexuraChatHome(
+                                chats = chats,
+                                search = chatFilter,
+                                onSearchChange = { chatFilter = it },
+                                busy = busy,
+                                error = error,
+                                onOpenChat = { openChat(it) },
+                                onCreateGroup = {
+                                    createGroupOpen = true
+                                    groupTitle = ""
+                                    groupSearch = ""
+                                    groupUsers = emptyList()
+                                    selectedGroupUsers = emptySet()
+                                    error = ""
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                         NavigationBar(
                             modifier = Modifier.fillMaxWidth(),
@@ -950,5 +927,226 @@ private fun Avatar(name: String, avatar: String? = null) {
 private fun GroupAvatar() {
     Box(Modifier.size(54.dp).clip(CircleShape).background(Surface2), contentAlignment = Alignment.Center) {
         Text("👥", fontSize = 22.sp)
+    }
+}
+
+
+@Composable
+private fun NexuraChatHome(
+    chats: List<ChatItem>,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    busy: Boolean,
+    error: String,
+    onOpenChat: (ChatItem) -> Unit,
+    onCreateGroup: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var folder by remember { mutableStateOf("Все") }
+    val filteredChats = chats.filter { chat ->
+        val matchesSearch = chat.title.contains(search, ignoreCase = true)
+        val matchesFolder = when (folder) {
+            "Личные" -> chat.kind != "group"
+            "Группы" -> chat.kind == "group"
+            "Новые" -> chat.unreadCount > 0
+            else -> true
+        }
+        matchesSearch && matchesFolder
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "Nexura",
+                    color = MainText,
+                    fontSize = 31.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-1.1).sp
+                )
+                Text(
+                    "Ваши разговоры",
+                    color = SecondaryText,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+            IconButton(
+                onClick = onCreateGroup,
+                modifier = Modifier.size(46.dp).clip(CircleShape).background(Surface1)
+            ) {
+                Icon(Icons.Default.GroupAdd, contentDescription = "Создать группу", tint = Accent)
+            }
+        }
+
+        OutlinedTextField(
+            value = search,
+            onValueChange = onSearchChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Поиск по сообщениям и людям") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SecondaryText) },
+            trailingIcon = {
+                if (search.isNotBlank()) {
+                    TextButton(onClick = { onSearchChange("") }) { Text("Сбросить") }
+                }
+            },
+            shape = RoundedCornerShape(17.dp),
+            colors = authFieldColors()
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            listOf("Все", "Личные", "Группы", "Новые").forEach { item ->
+                val selected = folder == item
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(if (selected) Accent else Surface1)
+                        .clickable { folder = item }
+                        .padding(vertical = 10.dp, horizontal = 3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        item,
+                        color = if (selected) Bg else SecondaryText,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (folder == "Все") "Недавние" else folder,
+                color = MainText,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                "${filteredChats.size}",
+                color = SecondaryText,
+                fontSize = 12.sp
+            )
+        }
+
+        if (error.isNotBlank()) {
+            Text(
+                error,
+                color = Danger,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(vertical = 6.dp)
+            )
+        }
+
+        if (filteredChats.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier.size(68.dp).clip(CircleShape).background(Surface1),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.ChatBubbleOutline,
+                            contentDescription = null,
+                            tint = Accent,
+                            modifier = Modifier.size(29.dp)
+                        )
+                    }
+                    Text(
+                        if (busy) "Загружаем чаты…" else if (search.isNotBlank()) "Ничего не найдено" else "Пока здесь тихо",
+                        color = MainText,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 15.dp)
+                    )
+                    Text(
+                        if (search.isNotBlank()) "Попробуйте изменить запрос" else "Начните разговор — он появится здесь",
+                        color = SecondaryText,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 5.dp)
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
+                items(filteredChats, key = { it.id }) { chat ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(17.dp))
+                            .clickable { onOpenChat(chat) }
+                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (chat.kind == "group") GroupAvatar() else Avatar(chat.title, chat.avatar)
+                        Column(
+                            modifier = Modifier.weight(1f).padding(start = 13.dp, end = 8.dp)
+                        ) {
+                            Text(
+                                chat.title,
+                                color = MainText,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                if (chat.kind == "group") "Групповой разговор" else "Личная переписка",
+                                color = SecondaryText,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            val timeLabel = chat.updated?.let { value ->
+                                if (value.contains("T")) value.substringAfter("T").take(5) else value.take(5)
+                            }.orEmpty()
+                            if (timeLabel.isNotBlank()) {
+                                Text(timeLabel, color = SecondaryText, fontSize = 10.sp)
+                            }
+                            if (chat.unreadCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 6.dp)
+                                        .clip(CircleShape)
+                                        .background(Accent)
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        chat.unreadCount.coerceAtMost(99).toString(),
+                                        color = Bg,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(
+                        color = Surface1,
+                        modifier = Modifier.padding(start = 76.dp)
+                    )
+                }
+            }
+        }
     }
 }
