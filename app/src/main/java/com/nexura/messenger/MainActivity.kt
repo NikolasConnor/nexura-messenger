@@ -452,6 +452,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                 }
                 selected == null -> {
                     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+                        if (homeTab != "chats") {
                         Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Nexura", fontSize = 29.sp, fontWeight = FontWeight.Bold, color = MainText, letterSpacing = (-0.5).sp)
@@ -465,20 +466,6 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 Icon(Icons.Default.Settings, "Профиль и настройки", tint = SecondaryText)
                             }
                         }
-                        if (homeTab == "chats" && showChatFilter) {
-                            OutlinedTextField(
-                                value = chatFilter,
-                                onValueChange = { chatFilter = it },
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                singleLine = true,
-                                placeholder = { Text("Поиск по вашим чатам") },
-                                leadingIcon = { Icon(Icons.Default.Search, null, tint = SecondaryText) },
-                                trailingIcon = {
-                                    if (chatFilter.isNotBlank()) TextButton(onClick = { chatFilter = "" }) { Text("Очистить") }
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = authFieldColors()
-                            )
                         }
                         if (createGroupOpen) {
                             Card(Modifier.fillMaxWidth().padding(top = 12.dp), colors = CardDefaults.cardColors(containerColor = Surface1), shape = RoundedCornerShape(18.dp)) {
