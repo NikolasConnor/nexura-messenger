@@ -5279,22 +5279,82 @@ private fun PeopleDirectoryScreen(
 
 @Composable
 private fun NexuraBottomBar(selected: String, profileSelected: Boolean, onSelect: (String) -> Unit, onProfile: () -> Unit) {
-    Surface(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), color = Surface1, shape = RoundedCornerShape(18.dp), shadowElevation = 2.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Surface2.copy(alpha = 0.72f))) {
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf(Triple("chats", "Чаты", Icons.Default.ChatBubbleOutline), Triple("contacts", "Пользователи", Icons.Default.GroupAdd), Triple("settings", "Настройки", Icons.Default.Settings)).forEach { (key, label, icon) ->
+    // Edge-to-edge navigation dock: no floating outer margins or nested active tile.
+    Surface(
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+        color = Surface1,
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        shadowElevation = 0.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Surface2.copy(alpha = 0.72f))
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(
+                Triple("chats", "Чаты", Icons.Default.ChatBubbleOutline),
+                Triple("contacts", "Пользователи", Icons.Default.GroupAdd),
+                Triple("settings", "Настройки", Icons.Default.Settings)
+            ).forEach { (key, label, icon) ->
                 val active = selected == key && !profileSelected
-                val scale by animateFloatAsState(if (active) 1.08f else 1f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f), label = "nav-$key")
-                val itemColor by animateColorAsState(if (active) Accent.copy(alpha = 0.15f) else Color.Transparent, animationSpec = spring(stiffness = 420f), label = "nav-color-$key")
-                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(17.dp)).background(itemColor).animateContentSize(spring(dampingRatio = 0.72f, stiffness = 480f)).clickable { onSelect(key) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(icon, contentDescription = label, tint = if (active) Accent else SecondaryText, modifier = Modifier.size(21.dp).graphicsLayer { scaleX = scale; scaleY = scale })
-                    Text(label, color = if (active) Accent else SecondaryText, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.padding(top = 3.dp))
+                Column(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelect(key) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        Modifier.size(width = 52.dp, height = 34.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (active) Accent.copy(alpha = 0.17f) else Color.Transparent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            icon,
+                            contentDescription = label,
+                            tint = if (active) Accent else SecondaryText,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Text(
+                        label,
+                        color = if (active) Accent else SecondaryText,
+                        fontSize = 10.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
                 }
             }
-            val profileScale by animateFloatAsState(if (profileSelected) 1.08f else 1f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f), label = "nav-profile")
-            val profileColor by animateColorAsState(if (profileSelected) Accent.copy(alpha = 0.15f) else Color.Transparent, animationSpec = spring(stiffness = 420f), label = "nav-profile-color")
-            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(17.dp)).background(profileColor).animateContentSize(spring(dampingRatio = 0.72f, stiffness = 480f)).clickable { onProfile() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(Icons.Default.Person, contentDescription = "Профиль", tint = if (profileSelected) Accent else SecondaryText, modifier = Modifier.size(21.dp).graphicsLayer { scaleX = profileScale; scaleY = profileScale })
-                Text("Профиль", color = if (profileSelected) Accent else SecondaryText, fontSize = 10.sp, fontWeight = if (profileSelected) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.padding(top = 3.dp))
+            Column(
+                Modifier.weight(1f).fillMaxHeight()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onProfile() },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    Modifier.size(width = 52.dp, height = 34.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (profileSelected) Accent.copy(alpha = 0.17f) else Color.Transparent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Person,
+                        contentDescription = "Профиль",
+                        tint = if (profileSelected) Accent else SecondaryText,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Text(
+                    "Профиль",
+                    color = if (profileSelected) Accent else SecondaryText,
+                    fontSize = 10.sp,
+                    fontWeight = if (profileSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
             }
         }
     }
