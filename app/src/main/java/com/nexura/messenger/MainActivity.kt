@@ -146,15 +146,15 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import com.google.firebase.messaging.FirebaseMessaging
 
-private val Bg = Color(0xFF121411)
-private val Surface1 = Color(0xFF1B1E19)
-private val Surface2 = Color(0xFF292D26)
-private val Accent = Color(0xFFE0AE78)
-private val Accent2 = Color(0xFF9B704E)
-private val MainText = Color(0xFFF2F0E9)
-private val SecondaryText = Color(0xFFA6A79E)
-private val Danger = Color(0xFFE58C82)
-private val Success = Color(0xFF9CBF9B)
+private val Bg = Color(0xFF0B0914)
+private val Surface1 = Color(0xFF151126)
+private val Surface2 = Color(0xFF211A35)
+private val Accent = Color(0xFF9B6BFF)
+private val Accent2 = Color(0xFF6842D8)
+private val MainText = Color(0xFFF5F7FB)
+private val SecondaryText = Color(0xFFA4AFBF)
+private val Danger = Color(0xFFFF858D)
+private val Success = Color(0xFF8DDEB0)
 
 private data class DeviceContact(val name: String, val phone: String, val match: ContactMatch? = null)
 
@@ -2057,7 +2057,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         }
                         Row(Modifier.fillMaxWidth().padding(top = if (lowDataMode) 10.dp else 22.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("N E X U R A", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                                Text("NEXURA", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.4.sp)
                                 Text(
                                     when (homeTab) {
                                         "social" -> "Сообщество"
@@ -2066,8 +2066,8 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         "profile" -> "Ваш профиль"
                                         else -> "На связи."
                                     },
-                                    color = MainText, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = (-1.1).sp, modifier = Modifier.padding(top = 3.dp)
+                                    color = MainText, fontSize = 27.sp, fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = (-0.8).sp, modifier = Modifier.padding(top = 2.dp)
                                 )
                                 Text(
                                     when (homeTab) {
@@ -2513,12 +2513,10 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
                                 items(visibleChats, key = { it.id }) { chat ->
                                     Row(
-                                        Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(Surface1)
-                                            .border(1.dp, Surface2.copy(alpha = 0.62f), RoundedCornerShape(16.dp))
+                                        Modifier.fillMaxWidth().padding(vertical = 1.dp)
+                                            .clip(RoundedCornerShape(12.dp))
                                             .clickable { openChat(chat) }
-                                            .padding(start = 12.dp, end = 7.dp, top = 11.dp, bottom = 11.dp),
+                                            .padding(start = 4.dp, end = 2.dp, top = 12.dp, bottom = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         ChatListAvatar(chat.title, chat.avatar, chat.kind == "group", chat.unreadCount > 0)
@@ -5214,8 +5212,8 @@ private fun PeopleDirectoryScreen(
 
 @Composable
 private fun NexuraBottomBar(selected: String, profileSelected: Boolean, onSelect: (String) -> Unit, onProfile: () -> Unit) {
-    Surface(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), color = Surface1, shape = RoundedCornerShape(22.dp), shadowElevation = 4.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Surface2)) {
-        Row(Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 5.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Surface(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), color = Surface1, shape = RoundedCornerShape(18.dp), shadowElevation = 2.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Surface2.copy(alpha = 0.72f))) {
+        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(Triple("settings", "Настройки", Icons.Default.Settings), Triple("contacts", "Люди", Icons.Default.GroupAdd), Triple("chats", "Чаты", Icons.Default.ChatBubbleOutline)).forEach { (key, label, icon) ->
                 val active = selected == key && !profileSelected
                 val scale by animateFloatAsState(if (active) 1.08f else 1f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f), label = "nav-$key")
