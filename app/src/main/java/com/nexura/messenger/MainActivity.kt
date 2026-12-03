@@ -443,7 +443,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             Column(Modifier.padding(14.dp)) {
                                 Box(
                                     Modifier.fillMaxWidth().height(154.dp).clip(RoundedCornerShape(15.dp))
-                                        .background(Brush.linearGradient(listOf(Color(0xFF344A52), Color(0xFF8A7966), Color(0xFFB8A58E)))
+                                        .background(Brush.linearGradient(listOf(Color(0xFF344A52), Color(0xFF8A7966), Color(0xFFB8A58E))))
                                 ) {
                                     if (profileBannerUrl.isNotBlank()) {
                                         AsyncImage(
