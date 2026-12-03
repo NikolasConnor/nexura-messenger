@@ -2556,6 +2556,13 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                             )
                                         }
                                     }
+                                    if (chat.id != visibleChats.lastOrNull()?.id) {
+                                        Divider(
+                                            color = Surface2.copy(alpha = 0.62f),
+                                            thickness = 1.dp,
+                                            modifier = Modifier.padding(start = 66.dp, end = 12.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
