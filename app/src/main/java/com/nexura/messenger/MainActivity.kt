@@ -3334,7 +3334,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                     }
                                 }
                             }) {
-                                Text(chat.title + if (currentChatMuted) "  🔕" else "", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
+                                Text(chat.title + if (currentChatMuted) "  · без звука" else "", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
                                 val presence = chatPresence?.takeIf { it.isVisible }
                                 Text(
                                     when {
@@ -4111,7 +4111,12 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 }
                             }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 7.dp)
+                                    .clip(RoundedCornerShape(25.dp))
+                                    .background(Surface1)
+                                    .border(1.dp, Surface2.copy(alpha = 0.9f), RoundedCornerShape(25.dp))
+                                    .padding(horizontal = 7.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.Bottom
                             ) {
                                 if (peerTyping) {
@@ -5309,13 +5314,18 @@ private fun AuthField(
 
 @Composable
 private fun authFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Accent,
-    unfocusedBorderColor = Color(0xFF2B3A51),
+    focusedBorderColor = Accent.copy(alpha = 0.88f),
+    unfocusedBorderColor = Surface2.copy(alpha = 0.9f),
+    focusedContainerColor = Surface1,
+    unfocusedContainerColor = Surface1,
+    disabledContainerColor = Surface1,
     focusedLabelColor = Accent,
     unfocusedLabelColor = SecondaryText,
     cursorColor = Accent,
     focusedTextColor = MainText,
-    unfocusedTextColor = MainText
+    unfocusedTextColor = MainText,
+    focusedPlaceholderColor = SecondaryText,
+    unfocusedPlaceholderColor = SecondaryText
 )
 
 private fun chatMessagePreview(message: MessageItem, ownUserId: String): String {
