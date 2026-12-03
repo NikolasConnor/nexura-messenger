@@ -267,6 +267,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     val chatDrafts = remember { mutableStateMapOf<String, String>() }
     val chatPreviews = remember { mutableStateMapOf<String, String>() }
     var showChatFilter by remember { mutableStateOf(false) }
+    var homeMenuExpanded by remember { mutableStateOf(false) }
     var openMessageMenu by remember { mutableStateOf<String?>(null) }
     var reactionPickerFor by remember { mutableStateOf<String?>(null) }
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -2063,48 +2064,29 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 Text("Изменить", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
-                        Row(Modifier.fillMaxWidth().padding(top = if (lowDataMode) 10.dp else 22.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("NEXURA", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.4.sp)
-                                Text(
-                                    when (homeTab) {
-                                        "social" -> "Сообщество"
-                                        "search" -> "Найти людей"
-                                        "contacts" -> "Контакты"
-                                        "profile" -> "Ваш профиль"
-                                        else -> "Сообщения"
-                                    },
-                                    color = MainText, fontSize = 28.sp, fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = (-0.9).sp, modifier = Modifier.padding(top = 2.dp)
-                                )
-                                Text(
-                                    when (homeTab) {
-                                        "social" -> "Истории и публикации людей"
-                                        "search" -> "Поиск по имени или username"
-                                        "contacts" -> "Люди из вашего круга"
-                                        "profile" -> "Ваша страница и публикации"
-                                        else -> "Все ваши разговоры в одном месте"
-                                    },
-                                    color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)
-                                )
-                            }
-                            if (homeTab == "chats") {
-                                Surface(shape = RoundedCornerShape(14.dp), color = Surface1, border = androidx.compose.foundation.BorderStroke(1.dp, Surface2)) {
-                                    IconButton(onClick = { homeTab = "search"; search = ""; users = emptyList() }) {
-                                        Icon(Icons.Default.Search, "Найти людей", tint = SecondaryText)
-                                    }
-                                }
-                                Spacer(Modifier.width(6.dp))
-                                Surface(shape = RoundedCornerShape(14.dp), color = Surface1, border = androidx.compose.foundation.BorderStroke(1.dp, Surface2)) {
-                                    IconButton(onClick = { createGroupOpen = true; groupTitle = ""; groupSearch = ""; groupUsers = emptyList(); selectedGroupUsers = emptySet(); error = "" }) {
-                                        Icon(Icons.Default.GroupAdd, "Создать группу", tint = Accent)
-                                    }
-                                }
-                                Spacer(Modifier.width(6.dp))
-                            }
-                            Surface(shape = RoundedCornerShape(14.dp), color = Surface1, border = androidx.compose.foundation.BorderStroke(1.dp, Surface2)) {
-                                IconButton(onClick = { settingsOpen = true; error = ""; notice = ""; scope.launch { try { val p = api.myProfile(); profileName = p.displayName; profileUsername = p.username; usernameDraft = p.username; profileAvatar = p.avatar.ifBlank { "🙂" }; profileBio = p.bio; profileAge = p.age?.toString().orEmpty(); profileBannerUrl = p.bannerUrl; bannerPhotoUri = null; val privacy = api.privacySettings(); showOnlineStatus = privacy.showOnlineStatus; readReceiptsEnabled = privacy.readReceiptsEnabled; blockedUsers = api.blockedUsers(); ownE2eeDevices = api.ownE2eeDevices() } catch (e: Exception) { error = e.message ?: "Не удалось загрузить настройки" } } }) {
-                                    Icon(Icons.Default.Settings, "Профиль и настройки", tint = SecondaryText)
+                        Box(Modifier.fillMaxWidth().height(94.dp).padding(top = 7.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+                            Text("NEXURA", color = Accent, fontSize = 30.sp, fontWeight = FontWeight.Medium, letterSpacing = 5.5.sp)
+                            Box(Modifier.align(Alignment.CenterEnd)) {
+                                IconButton(onClick = { homeMenuExpanded = true }) { Icon(Icons.Default.MoreVert, "Меню", tint = MainText, modifier = Modifier.size(25.dp)) }
+                                DropdownMenu(expanded = homeMenuExpanded, onDismissRequest = { homeMenuExpanded = false }, containerColor = Surface1) {
+                                    DropdownMenuItem(text = { Text("Настройки") }, leadingIcon = { Icon(Icons.Default.Settings, null) }, onClick = {
+                                        homeMenuExpanded = false; settingsOpen = true; error = ""; notice = ""
+                                        scope.launch {
+                                            try {
+                                                val p = api.myProfile()
+                                                profileName = p.displayName; profileUsername = p.username; usernameDraft = p.username
+                                                profileAvatar = p.avatar.ifBlank { "🙂" }; profileBio = p.bio; profileAge = p.age?.toString().orEmpty()
+                                                profileBannerUrl = p.bannerUrl; bannerPhotoUri = null
+                                                val privacy = api.privacySettings()
+                                                showOnlineStatus = privacy.showOnlineStatus; readReceiptsEnabled = privacy.readReceiptsEnabled
+                                                blockedUsers = api.blockedUsers(); ownE2eeDevices = api.ownE2eeDevices()
+                                            } catch (e: Exception) { error = e.message ?: "Не удалось загрузить настройки" }
+                                        }
+                                    })
+                                    DropdownMenuItem(text = { Text("Создать группу") }, leadingIcon = { Icon(Icons.Default.GroupAdd, null) }, onClick = {
+                                        homeMenuExpanded = false; createGroupOpen = true; groupTitle = ""; groupSearch = ""
+                                        groupUsers = emptyList(); selectedGroupUsers = emptySet(); error = ""
+                                    })
                                 }
                             }
                         }
@@ -2169,7 +2151,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 onValueChange = { chatFilter = it },
                                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp).heightIn(min = 52.dp),
                                 singleLine = true,
-                                placeholder = { Text("Поиск по чатам", fontSize = 14.sp) },
+                                placeholder = { Text("Поиск чатов", fontSize = 14.sp) },
                                 leadingIcon = { Icon(Icons.Default.Search, null, tint = SecondaryText) },
                                 trailingIcon = {
                                     if (chatFilter.isNotBlank()) IconButton(onClick = { chatFilter = "" }) {
@@ -2551,14 +2533,16 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         }
                         if (homeTab == "chats") {
                         Spacer(Modifier.height(4.dp))
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(end = 4.dp)
-                        ) {
-                            item { FilterChip(selected = chatListFilter == "all", onClick = { chatListFilter = "all" }, label = { Text("Все") }) }
-                            item { FilterChip(selected = chatListFilter == "unread", onClick = { chatListFilter = "unread" }, label = { Text("Непрочитанные") }) }
-                            item { FilterChip(selected = chatListFilter == "favorites", onClick = { chatListFilter = "favorites" }, label = { Text("Избранное") }) }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            listOf("all" to "Все", "unread" to "Непрочитанные", "favorites" to "Избранное").forEach { (key, label) ->
+                                val active = chatListFilter == key
+                                Box(Modifier.clip(RoundedCornerShape(13.dp)).background(if (active) Surface2 else Color.Transparent)
+                                    .border(1.dp, if (active) Surface2 else SecondaryText.copy(alpha = 0.72f), RoundedCornerShape(13.dp))
+                                    .clickable { chatListFilter = key }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                    Text(label, color = if (active) MainText else SecondaryText, fontSize = 14.sp,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                                }
+                            }
                         }
                         if (error.isNotBlank()) Text(error, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
                         if (visibleChats.isEmpty()) {
@@ -2568,7 +2552,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         Icon(Icons.Default.ChatBubbleOutline, null, tint = Accent, modifier = Modifier.size(34.dp))
                                     }
                                     Text(if (busy) "Загружаем чаты…" else if (chatFilter.isNotBlank()) "Ничего не найдено" else "Здесь пока тихо", color = MainText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
-                                    Text(if (chatFilter.isNotBlank()) "Попробуйте изменить запрос" else "Найдите человека через вкладку «Поиск» и начните разговор", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                                    Text(if (chatFilter.isNotBlank()) "Попробуйте изменить запрос" else "Откройте вкладку «Пользователи», чтобы найти собеседника", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                                     if (chatFilter.isBlank() && !busy) {
                                         TextButton(onClick = { homeTab = "search" }) { Text("Найти собеседника") }
                                     }
@@ -5236,8 +5220,8 @@ private fun PeopleDirectoryScreen(
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Люди", color = MainText, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
-                Text("Найдите собеседника в Nexura", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                Text("Пользователи", color = MainText, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+                Text("Все пользователи Nexura", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
             }
             Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Surface1).border(1.dp, Surface2, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.GroupAdd, null, tint = Accent, modifier = Modifier.size(21.dp))
@@ -5290,7 +5274,7 @@ private fun PeopleDirectoryScreen(
 private fun NexuraBottomBar(selected: String, profileSelected: Boolean, onSelect: (String) -> Unit, onProfile: () -> Unit) {
     Surface(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), color = Surface1, shape = RoundedCornerShape(18.dp), shadowElevation = 2.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Surface2.copy(alpha = 0.72f))) {
         Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf(Triple("chats", "Чаты", Icons.Default.ChatBubbleOutline), Triple("contacts", "Контакты", Icons.Default.PersonOutline), Triple("settings", "Настройки", Icons.Default.Settings)).forEach { (key, label, icon) ->
+            listOf(Triple("chats", "Чаты", Icons.Default.ChatBubbleOutline), Triple("contacts", "Пользователи", Icons.Default.GroupAdd), Triple("settings", "Настройки", Icons.Default.Settings)).forEach { (key, label, icon) ->
                 val active = selected == key && !profileSelected
                 val scale by animateFloatAsState(if (active) 1.08f else 1f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f), label = "nav-$key")
                 val itemColor by animateColorAsState(if (active) Accent.copy(alpha = 0.15f) else Color.Transparent, animationSpec = spring(stiffness = 420f), label = "nav-color-$key")
