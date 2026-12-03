@@ -2096,7 +2096,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             OutlinedTextField(
                                 value = chatFilter,
                                 onValueChange = { chatFilter = it },
-                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp).heightIn(min = 54.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp).heightIn(min = 52.dp),
                                 singleLine = true,
                                 placeholder = { Text("Поиск по чатам", fontSize = 14.sp) },
                                 leadingIcon = { Icon(Icons.Default.Search, null, tint = SecondaryText) },
@@ -2105,7 +2105,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         Text("×", color = SecondaryText, fontSize = 22.sp)
                                     }
                                 },
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(15.dp),
                                 colors = authFieldColors()
                             )
                         }
@@ -2513,9 +2513,10 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
                                 items(visibleChats, key = { it.id }) { chat ->
                                     Row(
-                                        Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                                            .clip(RoundedCornerShape(19.dp))
+                                        Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                                            .clip(RoundedCornerShape(16.dp))
                                             .background(Surface1)
+                                            .border(1.dp, Surface2.copy(alpha = 0.62f), RoundedCornerShape(16.dp))
                                             .clickable { openChat(chat) }
                                             .padding(start = 12.dp, end = 7.dp, top = 11.dp, bottom = 11.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -5094,7 +5095,7 @@ private fun OwnProfileScreen(
     onOpenPhoto: (SocialMediaItem) -> Unit
 ) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).animateContentSize()) {
-        Box(Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)).background(Brush.linearGradient(listOf(Accent, Accent2, Surface2)))) {
+        Box(Modifier.fillMaxWidth().height(204.dp).clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)).background(Brush.linearGradient(listOf(Accent2, Surface2, Bg)))) {
             if (isVideoCover(bannerUrl)) MutedVideoBanner(bannerUrl, Modifier.fillMaxSize())
             else if (bannerUrl.isNotBlank()) AsyncImage(model = bannerUrl, contentDescription = "Обложка профиля", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x55000000)))))
@@ -5107,11 +5108,11 @@ private fun OwnProfileScreen(
             }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).offset(y = (-30).dp)) {
-            Text(name.ifBlank { "Ваш профиль" }, color = MainText, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(name.ifBlank { "Ваш профиль" }, color = MainText, fontSize = 27.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.7).sp)
             if (username.isNotBlank()) Text("@$username", color = Accent, fontSize = 13.sp)
             if (bio.isNotBlank()) Text(bio, color = SecondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 9.dp))
             Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Истории", color = MainText, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                Text("Истории", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, letterSpacing = (-0.3).sp, modifier = Modifier.weight(1f))
                 Text("${stories.size}", color = SecondaryText, fontSize = 12.sp)
                 IconButton(onClick = onAddStory, enabled = !busy) { Icon(Icons.Default.Add, "Добавить историю", tint = Accent) }
             }
@@ -5128,7 +5129,7 @@ private fun OwnProfileScreen(
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Фотографии", color = MainText, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                Text("Фотографии", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, letterSpacing = (-0.3).sp, modifier = Modifier.weight(1f))
                 Text("${photos.size}", color = SecondaryText, fontSize = 12.sp)
                 IconButton(onClick = onAddPhoto, enabled = !busy) { Icon(Icons.Default.Add, "Добавить фотографию", tint = Accent) }
             }
