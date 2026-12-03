@@ -319,7 +319,7 @@ class NexuraApi(private val store: SessionStore) {
             return UserProfile(uid, display, "", "🙂", "")
         }
         val p = raw.getJSONObject(0)
-        return UserProfile(p.optString("id"), p.optString("display_name"), p.optString("username"), p.optString("avatar_url"), p.optString("banner_url"))
+        return UserProfile(p.optString("id"), p.optString("display_name"), p.optString("username"), p.optString("avatar_url"), p.optString("banner_url").takeIf { it.isNotBlank() && it != "null" }.orEmpty())
     }
 
     suspend fun updateMyProfile(displayName: String, avatar: String, bannerUrl: String) {
