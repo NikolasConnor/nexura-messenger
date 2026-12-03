@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - feature/standalone-nexura-messenger
+      - design/nexura-chat-home-reference
   pull_request:
     branches: [ main ]
   workflow_dispatch:
