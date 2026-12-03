@@ -399,8 +399,12 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var groupTrustQueue by remember { mutableStateOf(emptyList<Pair<String, E2eeRemoteDevice>>()) }
     LaunchedEffect(signedIn, homeTab) {
         if (signedIn && homeTab == "chats") {
-            runCatching { api.activeStories() }
-                .onSuccess { socialStories = it }
+            runCatching { api.activeStories() }.onSuccess { socialStories = it }
+            runCatching { api.listUsers("", 0, 50) }.onSuccess { page ->
+                contactsUsers = page
+                contactsOffset = page.size
+                contactsHasMore = page.size == 50
+            }
         }
     }
 
@@ -2127,11 +2131,14 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         },
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
+                                        val storyOwner = contactsUsers.firstOrNull { it.id == story.userId }
                                         Box(
                                             Modifier.size(62.dp).clip(CircleShape)
-                                                .border(2.dp, Accent, CircleShape).padding(3.dp)
+                                                .border(2.dp, Accent, CircleShape).padding(3.dp),
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            AsyncImage(
+                                            if (storyOwner != null) Avatar(storyOwner.displayName, storyOwner.avatar)
+                                            else AsyncImage(
                                                 model = story.mediaUrl,
                                                 contentDescription = "Открыть историю",
                                                 modifier = Modifier.fillMaxSize().clip(CircleShape),
@@ -2139,7 +2146,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                             )
                                         }
                                         Text(
-                                            story.caption.ifBlank { "История" },
+                                            storyOwner?.displayName ?: story.caption.ifBlank { "История" },
                                             color = MainText, fontSize = 10.sp, maxLines = 1,
                                             modifier = Modifier.padding(top = 6.dp)
                                         )
