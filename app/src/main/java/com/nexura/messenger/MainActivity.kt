@@ -3278,7 +3278,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                     ) {
                         Column(Modifier.fillMaxSize()) {
                         Row(
-                            Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Surface1, Color(0xFF21143B)))).padding(horizontal = 6.dp, vertical = 8.dp),
+                            Modifier.fillMaxWidth().background(Surface1).border(1.dp, Surface2.copy(alpha = 0.72f)).padding(horizontal = 6.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(onClick = { selected = null; peerReadReceiptAt = null; messages = emptyList(); replyTarget = null; loadChats() }) {
@@ -4124,7 +4124,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                     placeholder = { Text("Сообщение", fontSize = 14.sp, color = SecondaryText) },
                                     minLines = 1,
                                     maxLines = 4,
-                                    shape = RoundedCornerShape(25.dp),
+                                    shape = RoundedCornerShape(20.dp),
                                     textStyle = androidx.compose.ui.text.TextStyle(
                                         color = MainText,
                                         fontSize = 15.sp,
