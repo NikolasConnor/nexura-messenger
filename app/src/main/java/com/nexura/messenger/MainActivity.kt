@@ -126,6 +126,8 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var sendingImage by remember { mutableStateOf(false) }
     var profileName by remember { mutableStateOf("") }
     var profileAvatar by remember { mutableStateOf("🙂") }
+    var profileBannerUrl by remember { mutableStateOf("") }
+    var uploadingBanner by remember { mutableStateOf(false) }
     var savingProfile by remember { mutableStateOf(false) }
     var createGroupOpen by remember { mutableStateOf(false) }
     var groupTitle by remember { mutableStateOf("") }
@@ -177,6 +179,26 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
         val shareText = "Привет, ${contact.name}! Давай общаться в Nexura Messenger. Найди Nexura в Google Play: https://play.google.com/store/apps/details?id=com.nexura.messenger"
         val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, shareText) }
         context.startActivity(Intent.createChooser(send, "Пригласить в Nexura"))
+    }
+
+    val bannerPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                uploadingBanner = true
+                error = ""
+                try {
+                    val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Не удалось прочитать изображение")
+                    profileBannerUrl = api.uploadProfileBanner(bytes, mime)
+                    notice = "Обложка профиля обновлена."
+                } catch (e: Exception) {
+                    error = e.message ?: "Не удалось загрузить обложку"
+                } finally {
+                    uploadingBanner = false
+                }
+            }
+        }
     }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -418,7 +440,33 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         }
                         Text("АККАУНТ", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Card(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 22.dp), colors = CardDefaults.cardColors(containerColor = Surface1), shape = RoundedCornerShape(18.dp)) {
-                            Column(Modifier.padding(18.dp)) {
+                            Column(Modifier.padding(14.dp)) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(154.dp).clip(RoundedCornerShape(15.dp))
+                                        .background(Brush.linearGradient(listOf(Color(0xFF344A52), Color(0xFF8A7966), Color(0xFFB8A58E)))
+                                ) {
+                                    if (profileBannerUrl.isNotBlank()) {
+                                        AsyncImage(
+                                            model = profileBannerUrl,
+                                            contentDescription = "Обложка профиля",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    }
+                                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x990B1220)))))
+                                    Text("ВАША ОБЛОЖКА", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.align(Alignment.BottomStart).padding(14.dp), letterSpacing = 1.4.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = { bannerPicker.launch("image/*") },
+                                    enabled = !uploadingBanner,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Text(if (uploadingBanner) "Загружаем обложку…" else if (profileBannerUrl.isBlank()) "Добавить обложку" else "Изменить обложку",
+                                        modifier = Modifier.padding(start = 8.dp))
+                                }
                                 Row(verticalAlignment = Alignment.CenterVertically) { Avatar(profileAvatar); Column(Modifier.padding(start = 12.dp)) { Text(profileName.ifBlank { "Ваш аккаунт Nexura" }, color = MainText, fontWeight = FontWeight.SemiBold); Text("Профиль Nexura", color = Success, fontSize = 12.sp) } }
                                 HorizontalDivider(Modifier.padding(vertical = 14.dp), color = Surface2)
                                 Text("Имя в Nexura", color = SecondaryText, fontSize = 12.sp)
@@ -462,7 +510,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 Icon(Icons.Default.Search, "Поиск по чатам", tint = MainText)
                             }
                             IconButton(onClick = { createGroupOpen = true; groupTitle = ""; groupSearch = ""; groupUsers = emptyList(); selectedGroupUsers = emptySet(); error = "" }) { Icon(Icons.Default.GroupAdd, "Создать группу", tint = Accent) }
-                            IconButton(onClick = { settingsOpen = true; error = ""; notice = ""; scope.launch { try { val p = api.myProfile(); profileName = p.displayName; profileAvatar = p.avatar.ifBlank { "🙂" } } catch (e: Exception) { error = e.message ?: "Не удалось загрузить профиль" } } }) {
+                            IconButton(onClick = { settingsOpen = true; error = ""; notice = ""; scope.launch { try { val p = api.myProfile(); profileName = p.displayName; profileAvatar = p.avatar.ifBlank { "🙂" }; profileBannerUrl = p.bannerUrl } catch (e: Exception) { error = e.message ?: "Не удалось загрузить профиль" } } }) {
                                 Icon(Icons.Default.Settings, "Профиль и настройки", tint = SecondaryText)
                             }
                         }
