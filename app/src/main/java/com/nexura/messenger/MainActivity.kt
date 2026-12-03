@@ -126,6 +126,8 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var sendingImage by remember { mutableStateOf(false) }
     var profileName by remember { mutableStateOf("") }
     var profileAvatar by remember { mutableStateOf("🙂") }
+    var profileBannerUrl by remember { mutableStateOf("") }
+    var uploadingBanner by remember { mutableStateOf(false) }
     var savingProfile by remember { mutableStateOf(false) }
     var createGroupOpen by remember { mutableStateOf(false) }
     var groupTitle by remember { mutableStateOf("") }
@@ -177,6 +179,26 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
         val shareText = "Привет, ${contact.name}! Давай общаться в Nexura Messenger. Найди Nexura в Google Play: https://play.google.com/store/apps/details?id=com.nexura.messenger"
         val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, shareText) }
         context.startActivity(Intent.createChooser(send, "Пригласить в Nexura"))
+    }
+
+    val bannerPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                uploadingBanner = true
+                error = ""
+                try {
+                    val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Не удалось прочитать изображение")
+                    profileBannerUrl = api.uploadProfileBanner(bytes, mime)
+                    notice = "Обложка профиля обновлена."
+                } catch (e: Exception) {
+                    error = e.message ?: "Не удалось загрузить обложку"
+                } finally {
+                    uploadingBanner = false
+                }
+            }
+        }
     }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -418,7 +440,33 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         }
                         Text("АККАУНТ", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Card(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 22.dp), colors = CardDefaults.cardColors(containerColor = Surface1), shape = RoundedCornerShape(18.dp)) {
-                            Column(Modifier.padding(18.dp)) {
+                            Column(Modifier.padding(14.dp)) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(154.dp).clip(RoundedCornerShape(15.dp))
+                                        .background(Brush.linearGradient(listOf(Color(0xFF344A52), Color(0xFF8A7966), Color(0xFFB8A58E))))
+                                ) {
+                                    if (profileBannerUrl.isNotBlank()) {
+                                        AsyncImage(
+                                            model = profileBannerUrl,
+                                            contentDescription = "Обложка профиля",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    }
+                                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x990B1220)))))
+                                    Text("ВАША ОБЛОЖКА", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.align(Alignment.BottomStart).padding(14.dp), letterSpacing = 1.4.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = { bannerPicker.launch("image/*") },
+                                    enabled = !uploadingBanner,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Text(if (uploadingBanner) "Загружаем обложку…" else if (profileBannerUrl.isBlank()) "Добавить обложку" else "Изменить обложку",
+                                        modifier = Modifier.padding(start = 8.dp))
+                                }
                                 Row(verticalAlignment = Alignment.CenterVertically) { Avatar(profileAvatar); Column(Modifier.padding(start = 12.dp)) { Text(profileName.ifBlank { "Ваш аккаунт Nexura" }, color = MainText, fontWeight = FontWeight.SemiBold); Text("Профиль Nexura", color = Success, fontSize = 12.sp) } }
                                 HorizontalDivider(Modifier.padding(vertical = 14.dp), color = Surface2)
                                 Text("Имя в Nexura", color = SecondaryText, fontSize = 12.sp)
@@ -429,7 +477,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         Box(Modifier.size(38.dp).clip(CircleShape).background(if (profileAvatar == emoji) Accent.copy(alpha = 0.25f) else Surface2).clickable { profileAvatar = emoji }, contentAlignment = Alignment.Center) { Text(emoji, fontSize = 21.sp) }
                                     }
                                 }
-                                Button(onClick = { scope.launch { savingProfile = true; error = ""; notice = ""; try { api.updateMyProfile(profileName, profileAvatar); notice = "Профиль сохранён." } catch (e: Exception) { error = e.message ?: "Не удалось сохранить профиль" } finally { savingProfile = false } } }, enabled = !savingProfile && profileName.isNotBlank(), modifier = Modifier.fillMaxWidth().padding(top = 14.dp), shape = RoundedCornerShape(12.dp)) { Text(if (savingProfile) "Сохраняем…" else "Сохранить профиль") }
+                                Button(onClick = { scope.launch { savingProfile = true; error = ""; notice = ""; try { api.updateMyProfile(profileName, profileAvatar, profileBannerUrl); notice = "Профиль сохранён." } catch (e: Exception) { error = e.message ?: "Не удалось сохранить профиль" } finally { savingProfile = false } } }, enabled = !savingProfile && profileName.isNotBlank(), modifier = Modifier.fillMaxWidth().padding(top = 14.dp), shape = RoundedCornerShape(12.dp)) { Text(if (savingProfile) "Сохраняем…" else "Сохранить профиль") }
                                 HorizontalDivider(Modifier.padding(vertical = 14.dp), color = Surface2)
                                 Text("ID пользователя", color = SecondaryText, fontSize = 12.sp)
                                 Text(store.userId ?: "Не определён", color = MainText, fontSize = 12.sp)
@@ -452,6 +500,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                 }
                 selected == null -> {
                     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+                        if (homeTab != "chats") {
                         Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Nexura", fontSize = 29.sp, fontWeight = FontWeight.Bold, color = MainText, letterSpacing = (-0.5).sp)
@@ -461,24 +510,10 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 Icon(Icons.Default.Search, "Поиск по чатам", tint = MainText)
                             }
                             IconButton(onClick = { createGroupOpen = true; groupTitle = ""; groupSearch = ""; groupUsers = emptyList(); selectedGroupUsers = emptySet(); error = "" }) { Icon(Icons.Default.GroupAdd, "Создать группу", tint = Accent) }
-                            IconButton(onClick = { settingsOpen = true; error = ""; notice = ""; scope.launch { try { val p = api.myProfile(); profileName = p.displayName; profileAvatar = p.avatar.ifBlank { "🙂" } } catch (e: Exception) { error = e.message ?: "Не удалось загрузить профиль" } } }) {
+                            IconButton(onClick = { settingsOpen = true; error = ""; notice = ""; scope.launch { try { val p = api.myProfile(); profileName = p.displayName; profileAvatar = p.avatar.ifBlank { "🙂" }; profileBannerUrl = p.bannerUrl } catch (e: Exception) { error = e.message ?: "Не удалось загрузить профиль" } } }) {
                                 Icon(Icons.Default.Settings, "Профиль и настройки", tint = SecondaryText)
                             }
                         }
-                        if (homeTab == "chats" && showChatFilter) {
-                            OutlinedTextField(
-                                value = chatFilter,
-                                onValueChange = { chatFilter = it },
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                singleLine = true,
-                                placeholder = { Text("Поиск по вашим чатам") },
-                                leadingIcon = { Icon(Icons.Default.Search, null, tint = SecondaryText) },
-                                trailingIcon = {
-                                    if (chatFilter.isNotBlank()) TextButton(onClick = { chatFilter = "" }) { Text("Очистить") }
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = authFieldColors()
-                            )
                         }
                         if (createGroupOpen) {
                             Card(Modifier.fillMaxWidth().padding(top = 12.dp), colors = CardDefaults.cardColors(containerColor = Surface1), shape = RoundedCornerShape(18.dp)) {
@@ -591,46 +626,23 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         }
                         }
                         if (homeTab == "chats") {
-                        Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Недавние", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text("${visibleChats.size} чатов", color = SecondaryText, fontSize = 12.sp)
-                        }
-                        if (error.isNotBlank()) Text(error, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
-                        if (visibleChats.isEmpty()) {
-                            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Box(Modifier.size(76.dp).clip(CircleShape).background(Surface2), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.ChatBubbleOutline, null, tint = Accent, modifier = Modifier.size(34.dp))
-                                    }
-                                    Text(if (busy) "Загружаем чаты…" else if (chatFilter.isNotBlank()) "Ничего не найдено" else "Здесь пока тихо", color = MainText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
-                                    Text(if (chatFilter.isNotBlank()) "Попробуйте изменить запрос" else "Найдите человека через вкладку «Поиск» и начните разговор", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                                    if (chatFilter.isBlank() && !busy) {
-                                        TextButton(onClick = { homeTab = "search" }) { Text("Найти собеседника") }
-                                    }
-                                }
-                            }
-                        } else {
-                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
-                                items(visibleChats, key = { it.id }) { chat ->
-                                    Row(
-                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { openChat(chat) }.padding(vertical = 13.dp, horizontal = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (chat.kind == "group") GroupAvatar() else Avatar(chat.title, chat.avatar)
-                                        Column(Modifier.weight(1f).padding(start = 13.dp)) {
-                                            Text(chat.title, color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
-                                            Text(if (chat.kind == "group") "Групповой чат · Открыть переписку" else "Личный чат · Открыть переписку", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 1)
-                                        }
-                                        if (chat.unreadCount > 0) {
-                                            Box(Modifier.clip(CircleShape).background(Accent).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                                                Text(chat.unreadCount.coerceAtMost(99).toString(), color = Bg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                        } else Text("›", color = SecondaryText, fontSize = 24.sp)
-                                    }
-                                    HorizontalDivider(color = Surface1)
-                                }
-                            }
-                        }
+                            NexuraChatHome(
+                                chats = chats,
+                                search = chatFilter,
+                                onSearchChange = { chatFilter = it },
+                                busy = busy,
+                                error = error,
+                                onOpenChat = { openChat(it) },
+                                onCreateGroup = {
+                                    createGroupOpen = true
+                                    groupTitle = ""
+                                    groupSearch = ""
+                                    groupUsers = emptyList()
+                                    selectedGroupUsers = emptySet()
+                                    error = ""
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                         NavigationBar(
                             modifier = Modifier.fillMaxWidth(),
@@ -950,5 +962,226 @@ private fun Avatar(name: String, avatar: String? = null) {
 private fun GroupAvatar() {
     Box(Modifier.size(54.dp).clip(CircleShape).background(Surface2), contentAlignment = Alignment.Center) {
         Text("👥", fontSize = 22.sp)
+    }
+}
+
+
+@Composable
+private fun NexuraChatHome(
+    chats: List<ChatItem>,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    busy: Boolean,
+    error: String,
+    onOpenChat: (ChatItem) -> Unit,
+    onCreateGroup: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var folder by remember { mutableStateOf("Все") }
+    val filteredChats = chats.filter { chat ->
+        val matchesSearch = chat.title.contains(search, ignoreCase = true)
+        val matchesFolder = when (folder) {
+            "Личные" -> chat.kind != "group"
+            "Группы" -> chat.kind == "group"
+            "Новые" -> chat.unreadCount > 0
+            else -> true
+        }
+        matchesSearch && matchesFolder
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "Nexura",
+                    color = MainText,
+                    fontSize = 31.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-1.1).sp
+                )
+                Text(
+                    "Ваши разговоры",
+                    color = SecondaryText,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+            IconButton(
+                onClick = onCreateGroup,
+                modifier = Modifier.size(46.dp).clip(CircleShape).background(Surface1)
+            ) {
+                Icon(Icons.Default.GroupAdd, contentDescription = "Создать группу", tint = Accent)
+            }
+        }
+
+        OutlinedTextField(
+            value = search,
+            onValueChange = onSearchChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Поиск по сообщениям и людям") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SecondaryText) },
+            trailingIcon = {
+                if (search.isNotBlank()) {
+                    TextButton(onClick = { onSearchChange("") }) { Text("Сбросить") }
+                }
+            },
+            shape = RoundedCornerShape(17.dp),
+            colors = authFieldColors()
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            listOf("Все", "Личные", "Группы", "Новые").forEach { item ->
+                val selected = folder == item
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(if (selected) Accent else Surface1)
+                        .clickable { folder = item }
+                        .padding(vertical = 10.dp, horizontal = 3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        item,
+                        color = if (selected) Bg else SecondaryText,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (folder == "Все") "Недавние" else folder,
+                color = MainText,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                "${filteredChats.size}",
+                color = SecondaryText,
+                fontSize = 12.sp
+            )
+        }
+
+        if (error.isNotBlank()) {
+            Text(
+                error,
+                color = Danger,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(vertical = 6.dp)
+            )
+        }
+
+        if (filteredChats.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier.size(68.dp).clip(CircleShape).background(Surface1),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.ChatBubbleOutline,
+                            contentDescription = null,
+                            tint = Accent,
+                            modifier = Modifier.size(29.dp)
+                        )
+                    }
+                    Text(
+                        if (busy) "Загружаем чаты…" else if (search.isNotBlank()) "Ничего не найдено" else "Пока здесь тихо",
+                        color = MainText,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 15.dp)
+                    )
+                    Text(
+                        if (search.isNotBlank()) "Попробуйте изменить запрос" else "Начните разговор — он появится здесь",
+                        color = SecondaryText,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 5.dp)
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
+                items(filteredChats, key = { it.id }) { chat ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(17.dp))
+                            .clickable { onOpenChat(chat) }
+                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (chat.kind == "group") GroupAvatar() else Avatar(chat.title, chat.avatar)
+                        Column(
+                            modifier = Modifier.weight(1f).padding(start = 13.dp, end = 8.dp)
+                        ) {
+                            Text(
+                                chat.title,
+                                color = MainText,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                if (chat.kind == "group") "Групповой разговор" else "Личная переписка",
+                                color = SecondaryText,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            val timeLabel = chat.updated?.let { value ->
+                                if (value.contains("T")) value.substringAfter("T").take(5) else value.take(5)
+                            }.orEmpty()
+                            if (timeLabel.isNotBlank()) {
+                                Text(timeLabel, color = SecondaryText, fontSize = 10.sp)
+                            }
+                            if (chat.unreadCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 6.dp)
+                                        .clip(CircleShape)
+                                        .background(Accent)
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        chat.unreadCount.coerceAtMost(99).toString(),
+                                        color = Bg,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(
+                        color = Surface1,
+                        modifier = Modifier.padding(start = 76.dp)
+                    )
+                }
+            }
+        }
     }
 }
