@@ -5290,7 +5290,7 @@ private fun PeopleDirectoryScreen(
 private fun NexuraBottomBar(selected: String, profileSelected: Boolean, onSelect: (String) -> Unit, onProfile: () -> Unit) {
     Surface(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), color = Surface1, shape = RoundedCornerShape(18.dp), shadowElevation = 2.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Surface2.copy(alpha = 0.72f))) {
         Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf(Triple("chats", "Чаты", Icons.Default.ChatBubbleOutline), Triple("contacts", "Люди", Icons.Default.GroupAdd), Triple("social", "Лента", Icons.Default.DynamicFeed)).forEach { (key, label, icon) ->
+            listOf(Triple("chats", "Чаты", Icons.Default.ChatBubbleOutline), Triple("contacts", "Контакты", Icons.Default.PersonOutline), Triple("settings", "Настройки", Icons.Default.Settings)).forEach { (key, label, icon) ->
                 val active = selected == key && !profileSelected
                 val scale by animateFloatAsState(if (active) 1.08f else 1f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f), label = "nav-$key")
                 val itemColor by animateColorAsState(if (active) Accent.copy(alpha = 0.15f) else Color.Transparent, animationSpec = spring(stiffness = 420f), label = "nav-color-$key")
