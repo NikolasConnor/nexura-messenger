@@ -16,7 +16,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 data class ChatItem(val id: String, val title: String, val kind: String, val updated: String?, val unreadCount: Int = 0, val avatar: String = "🙂")
-data class UserProfile(val id: String, val displayName: String, val username: String, val avatar: String)
+data class UserProfile(val id: String, val displayName: String, val username: String, val avatar: String, val bannerUrl: String = "")
 data class UserItem(val id: String, val displayName: String, val avatar: String)
 data class ContactMatch(val phone: String, val userId: String, val displayName: String, val avatar: String)
 data class MessageItem(val id: String, val senderId: String, val content: String, val createdAt: String, val messageType: String = "text", val replyToId: String? = null, val editedAt: String? = null, val deliveryStatus: String = "sent")
@@ -307,7 +307,7 @@ class NexuraApi(private val store: SessionStore) {
 
     suspend fun myProfile(): UserProfile {
         val uid = store.userId ?: throw IOException("Сессия истекла")
-        val raw = JSONArray(call("/rest/v1/profiles?select=id,display_name,username,avatar_url&id=eq.$uid&limit=1"))
+        val raw = JSONArray(call("/rest/v1/profiles?select=id,display_name,username,avatar_url,banner_url&id=eq.$uid&limit=1"))
         if (raw.length() == 0) {
             val authUser = JSONObject(call("/auth/v1/user", auth = true))
             val metadata = authUser.optJSONObject("user_metadata") ?: JSONObject()
@@ -316,16 +316,42 @@ class NexuraApi(private val store: SessionStore) {
             call("/rest/v1/profiles", "POST",
                 JSONObject().put("id", uid).put("display_name", display).put("avatar_url", "🙂").toString(),
                 prefer = "return=minimal")
-            return UserProfile(uid, display, "", "🙂")
+            return UserProfile(uid, display, "", "🙂", "")
         }
         val p = raw.getJSONObject(0)
-        return UserProfile(p.optString("id"), p.optString("display_name"), p.optString("username"), p.optString("avatar_url"))
+        return UserProfile(p.optString("id"), p.optString("display_name"), p.optString("username"), p.optString("avatar_url"), p.optString("banner_url"))
     }
 
-    suspend fun updateMyProfile(displayName: String, avatar: String) {
+    suspend fun updateMyProfile(displayName: String, avatar: String, bannerUrl: String) {
         val uid = store.userId ?: throw IOException("Сессия истекла")
-        val payload = JSONObject().put("display_name", displayName.trim()).put("avatar_url", avatar)
+        val payload = JSONObject().put("display_name", displayName.trim())
+            .put("avatar_url", avatar).put("banner_url", bannerUrl)
         call("/rest/v1/profiles?id=eq.$uid", "PATCH", payload.toString(), prefer = "return=minimal")
+    }
+
+    suspend fun uploadProfileBanner(bytes: ByteArray, mimeType: String): String {
+        val uid = store.userId ?: throw IOException("Сессия истекла")
+        if (mimeType !in listOf("image/jpeg", "image/png", "image/webp")) {
+            throw IOException("Для обложки поддерживаются JPG, PNG и WEBP")
+        }
+        if (bytes.size > 15 * 1024 * 1024) throw IOException("Размер обложки не должен превышать 15 МБ")
+        val extension = when (mimeType) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+        val path = "$uid/banners/profile-${UUID.randomUUID()}.$extension"
+        val request = Request.Builder()
+            .url("$BASE_URL/storage/v1/object/nexura-social-media/$path")
+            .header("apikey", PUBLIC_KEY)
+            .header("Authorization", "Bearer ${store.accessToken ?: PUBLIC_KEY}")
+            .header("Content-Type", mimeType)
+            .post(bytes.toRequestBody(mimeType.toMediaType()))
+            .build()
+        withContext(Dispatchers.IO) {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException(response.body?.string().orEmpty().ifBlank { "Не удалось загрузить обложку" })
+                }
+            }
+        }
+        return "$BASE_URL/storage/v1/object/public/nexura-social-media/$path"
     }
 
     suspend fun matchContacts(phoneNumbers: List<String>): List<ContactMatch> {
