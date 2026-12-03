@@ -396,6 +396,13 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var trustCandidate by remember { mutableStateOf<E2eeRemoteDevice?>(null) }
     var trustPeerId by remember { mutableStateOf<String?>(null) }
     var groupTrustQueue by remember { mutableStateOf(emptyList<Pair<String, E2eeRemoteDevice>>()) }
+    LaunchedEffect(signedIn, homeTab) {
+        if (signedIn && homeTab == "chats") {
+            runCatching { api.activeStories() }
+                .onSuccess { socialStories = it }
+        }
+    }
+
     LaunchedEffect(viewedProfile?.id) {
         val profileId = viewedProfile?.id ?: run { viewedProfilePhotos = emptyList(); return@LaunchedEffect }
         try { viewedProfilePhotos = api.profilePhotos(profileId) }
@@ -2102,6 +2109,61 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             }
                         }
                         if (homeTab == "chats") {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                contentPadding = PaddingValues(horizontal = 2.dp)
+                            ) {
+                                item {
+                                    Column(
+                                        Modifier.width(72.dp).clickable { storyPicker.launch(arrayOf("image/*", "video/*")) },
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(contentAlignment = Alignment.BottomEnd) {
+                                            Box(
+                                                Modifier.size(62.dp).clip(CircleShape)
+                                                    .background(Surface1)
+                                                    .border(2.dp, Accent, CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Avatar(profileName.ifBlank { "Моя история" }, profileAvatar)
+                                            }
+                                            Box(
+                                                Modifier.size(23.dp).clip(CircleShape).background(Accent)
+                                                    .border(2.dp, Bg, CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) { Icon(Icons.Default.Add, null, tint = Bg, modifier = Modifier.size(16.dp)) }
+                                        }
+                                        Text("Моя история", color = MainText, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+                                    }
+                                }
+                                items(socialStories.filter { it.userId != store.userId }, key = { it.id }) { story ->
+                                    Column(
+                                        Modifier.width(72.dp).clickable {
+                                            mediaViewerUri = Uri.parse(story.mediaUrl)
+                                            mediaViewerType = if (story.mediaType == "video") "video" else "image"
+                                        },
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(
+                                            Modifier.size(62.dp).clip(CircleShape)
+                                                .border(2.dp, Accent, CircleShape).padding(3.dp)
+                                        ) {
+                                            AsyncImage(
+                                                model = story.mediaUrl,
+                                                contentDescription = "Открыть историю",
+                                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                        }
+                                        Text(
+                                            story.caption.ifBlank { "История" },
+                                            color = MainText, fontSize = 10.sp, maxLines = 1,
+                                            modifier = Modifier.padding(top = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
                             OutlinedTextField(
                                 value = chatFilter,
                                 onValueChange = { chatFilter = it },
@@ -2114,7 +2176,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         Text("×", color = SecondaryText, fontSize = 22.sp)
                                     }
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(28.dp),
                                 colors = authFieldColors()
                             )
                         }
@@ -2488,13 +2550,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         }
                         }
                         if (homeTab == "chats") {
-                        Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-                            Column(Modifier.weight(1f)) {
-                                Text("ВАШИ ДИАЛОГИ", color = SecondaryText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp)
-                                Text("Недавние", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.45).sp, modifier = Modifier.padding(top = 2.dp))
-                            }
-                            Text("${visibleChats.size} диалогов", color = SecondaryText, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
-                        }
+                        Spacer(Modifier.height(4.dp))
                         LazyRow(
                             modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
