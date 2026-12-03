@@ -1627,7 +1627,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 Card(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp).animateContentSize(), colors = CardDefaults.cardColors(containerColor = Surface1), shape = RoundedCornerShape(18.dp)) {
                                     Column(Modifier.padding(12.dp)) {
                                         Text("Обложка профиля", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                        Box(Modifier.fillMaxWidth().padding(top = 9.dp).height(126.dp).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(Accent, Accent2, Surface2))).clickable { bannerPicker.launch("*/*") }, contentAlignment = Alignment.Center) {
+                                        Box(Modifier.fillMaxWidth().padding(top = 9.dp).height(126.dp).clip(RoundedCornerShape(15.dp)).background(Surface2).border(1.dp, Accent.copy(alpha = 0.22f), RoundedCornerShape(15.dp)).clickable { bannerPicker.launch("*/*") }, contentAlignment = Alignment.Center) {
                                             val bannerModel: Any? = bannerPhotoUri ?: profileBannerUrl.takeIf { it.isNotBlank() }
                                             when {
                                                 bannerPhotoUri != null && context.contentResolver.getType(bannerPhotoUri!!)?.startsWith("video/") == true -> MutedVideoBanner(bannerPhotoUri.toString(), Modifier.fillMaxSize())
@@ -2127,7 +2127,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(
                                             Modifier.size(44.dp).clip(RoundedCornerShape(15.dp))
-                                                .background(Brush.linearGradient(listOf(Accent, Accent2))),
+                                                .background(Surface1).border(1.dp, Surface2, RoundedCornerShape(15.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(Icons.Default.GroupAdd, null, tint = Color.White, modifier = Modifier.size(22.dp))
@@ -4067,13 +4067,13 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             if (recordingVoice) Text("● Запись голосового сообщения… нажмите ■, чтобы отправить", color = Danger, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 14.dp))
                             if (error.isNotBlank()) Text(error, color = Danger, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 14.dp))
                             Column(
-                                Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Surface1, Bg))).padding(horizontal = 10.dp, vertical = 9.dp)
+                                Modifier.fillMaxWidth().background(Surface1).padding(horizontal = 10.dp, vertical = 9.dp)
                             ) {
                             if (replyTarget != null) {
                                 Row(
                                     Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-                                        .background(Brush.horizontalGradient(listOf(Color(0xFF251A3D), Surface2)))
-                                        .border(1.dp, Accent.copy(alpha = 0.28f), RoundedCornerShape(13.dp))
+                                        .background(Surface2)
+                                        .border(1.dp, Accent.copy(alpha = 0.22f), RoundedCornerShape(13.dp))
                                         .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -5112,10 +5112,10 @@ private fun OwnProfileScreen(
     onOpenPhoto: (SocialMediaItem) -> Unit
 ) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).animateContentSize()) {
-        Box(Modifier.fillMaxWidth().height(204.dp).clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)).background(Brush.linearGradient(listOf(Accent2, Surface2, Bg)))) {
+        Box(Modifier.fillMaxWidth().height(204.dp).clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)).background(Surface2)) {
             if (isVideoCover(bannerUrl)) MutedVideoBanner(bannerUrl, Modifier.fillMaxSize())
             else if (bannerUrl.isNotBlank()) AsyncImage(model = bannerUrl, contentDescription = "Обложка профиля", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x55000000)))))
+            Box(Modifier.fillMaxSize().background(Color(0x220B0914)))
             TextButton(onClick = onEdit, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) { Text("Изменить профиль", color = Color.White) }
         }
         Row(Modifier.fillMaxWidth().padding(start = 20.dp).offset(y = (-42).dp), verticalAlignment = Alignment.Bottom) {
@@ -5138,7 +5138,7 @@ private fun OwnProfileScreen(
                 items(stories, key = { it.id }) { item ->
                     Box(Modifier.size(92.dp).clip(RoundedCornerShape(15.dp)).background(Surface2).clickable { onOpenStory(item) }) {
                         if (item.mediaType == "video") {
-                            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Accent, Accent2, Surface2))), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxSize().background(Surface2), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Default.PlayArrow, "Видеоистория", tint = Color.White, modifier = Modifier.size(30.dp))
                             }
                         } else AsyncImage(model = item.mediaUrl, contentDescription = "Ваша история", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -5182,8 +5182,8 @@ private fun PeopleDirectoryScreen(
                 Text("Люди", color = MainText, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
                 Text("Найдите собеседника в Nexura", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
             }
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Accent, Accent2))), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.GroupAdd, null, tint = Color.White, modifier = Modifier.size(21.dp))
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Surface1).border(1.dp, Surface2, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.GroupAdd, null, tint = Accent, modifier = Modifier.size(21.dp))
             }
         }
         OutlinedTextField(
@@ -5455,7 +5455,7 @@ private fun ChatListAvatar(name: String, avatar: String?, isGroup: Boolean, hasU
         Box(
             Modifier.size(52.dp)
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Accent.copy(alpha = 0.95f), Accent2.copy(alpha = 0.72f))))
+                .background(Surface2)
                 .padding(2.dp)
                 .clip(CircleShape)
                 .background(Surface1)
@@ -5465,7 +5465,7 @@ private fun ChatListAvatar(name: String, avatar: String?, isGroup: Boolean, hasU
             when {
                 isGroup -> Box(
                     Modifier.fillMaxSize().clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Surface2, Accent.copy(alpha = 0.24f)))),
+                        .background(Surface2),
                     contentAlignment = Alignment.Center
                 ) { Text("👥", fontSize = 23.sp) }
                 imageUrl != null -> AsyncImage(
@@ -5508,7 +5508,7 @@ private fun Avatar(name: String, avatar: String? = null) {
     val imageUrl = avatar?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
     val emoji = avatar?.takeIf { it.isNotBlank() && imageUrl == null && it != "null" }
         ?: name.takeIf { it in listOf("🙂", "😎", "🦊", "🐼", "🐸", "🐱", "🚀", "🌙") }
-    Box(Modifier.size(50.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Accent, Accent2))), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(50.dp).clip(CircleShape).background(Surface2).border(1.dp, Accent.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
         when {
             imageUrl != null -> AsyncImage(model = imageUrl, contentDescription = "Аватар $name", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             !emoji.isNullOrBlank() -> Text(emoji, fontSize = 23.sp)
