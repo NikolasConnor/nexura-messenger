@@ -2061,32 +2061,40 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 Text(
                                     when (homeTab) {
                                         "social" -> "Сообщество"
-                                        "search" -> "Откройте новых людей"
-                                        "contacts" -> "Люди"
+                                        "search" -> "Найти людей"
+                                        "contacts" -> "Контакты"
                                         "profile" -> "Ваш профиль"
-                                        else -> "На связи."
+                                        else -> "Сообщения"
                                     },
-                                    color = MainText, fontSize = 27.sp, fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = (-0.8).sp, modifier = Modifier.padding(top = 2.dp)
+                                    color = MainText, fontSize = 28.sp, fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = (-0.9).sp, modifier = Modifier.padding(top = 2.dp)
                                 )
                                 Text(
                                     when (homeTab) {
-                                        "social" -> "Истории и публикации"
-                                        "search" -> "Найдите собеседника"
-                                        "contacts" -> "Ваш круг общения"
+                                        "social" -> "Истории и публикации людей"
+                                        "search" -> "Поиск по имени или username"
+                                        "contacts" -> "Люди из вашего круга"
                                         "profile" -> "Ваша страница и публикации"
-                                        else -> "Личные и групповые разговоры"
+                                        else -> "Все ваши разговоры в одном месте"
                                     },
                                     color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)
                                 )
                             }
-                            Surface(shape = RoundedCornerShape(15.dp), color = Surface1, border = androidx.compose.foundation.BorderStroke(1.dp, Surface2)) {
-                                IconButton(onClick = { createGroupOpen = true; groupTitle = ""; groupSearch = ""; groupUsers = emptyList(); selectedGroupUsers = emptySet(); error = "" }) {
-                                    Icon(Icons.Default.GroupAdd, "Создать группу", tint = Accent)
+                            if (homeTab == "chats") {
+                                Surface(shape = RoundedCornerShape(14.dp), color = Surface1, border = androidx.compose.foundation.BorderStroke(1.dp, Surface2)) {
+                                    IconButton(onClick = { homeTab = "search"; search = ""; users = emptyList() }) {
+                                        Icon(Icons.Default.Search, "Найти людей", tint = SecondaryText)
+                                    }
                                 }
+                                Spacer(Modifier.width(6.dp))
+                                Surface(shape = RoundedCornerShape(14.dp), color = Surface1, border = androidx.compose.foundation.BorderStroke(1.dp, Surface2)) {
+                                    IconButton(onClick = { createGroupOpen = true; groupTitle = ""; groupSearch = ""; groupUsers = emptyList(); selectedGroupUsers = emptySet(); error = "" }) {
+                                        Icon(Icons.Default.GroupAdd, "Создать группу", tint = Accent)
+                                    }
+                                }
+                                Spacer(Modifier.width(6.dp))
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Surface(shape = RoundedCornerShape(15.dp), color = Surface1, border = androidx.compose.foundation.BorderStroke(1.dp, Surface2)) {
+                            Surface(shape = RoundedCornerShape(14.dp), color = Surface1, border = androidx.compose.foundation.BorderStroke(1.dp, Surface2)) {
                                 IconButton(onClick = { settingsOpen = true; error = ""; notice = ""; scope.launch { try { val p = api.myProfile(); profileName = p.displayName; profileUsername = p.username; usernameDraft = p.username; profileAvatar = p.avatar.ifBlank { "🙂" }; profileBio = p.bio; profileAge = p.age?.toString().orEmpty(); profileBannerUrl = p.bannerUrl; bannerPhotoUri = null; val privacy = api.privacySettings(); showOnlineStatus = privacy.showOnlineStatus; readReceiptsEnabled = privacy.readReceiptsEnabled; blockedUsers = api.blockedUsers(); ownE2eeDevices = api.ownE2eeDevices() } catch (e: Exception) { error = e.message ?: "Не удалось загрузить настройки" } } }) {
                                     Icon(Icons.Default.Settings, "Профиль и настройки", tint = SecondaryText)
                                 }
@@ -2105,7 +2113,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         Text("×", color = SecondaryText, fontSize = 22.sp)
                                     }
                                 },
-                                shape = RoundedCornerShape(15.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 colors = authFieldColors()
                             )
                         }
@@ -2479,21 +2487,21 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         }
                         }
                         if (homeTab == "chats") {
-                        Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
+                        Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
                             Column(Modifier.weight(1f)) {
-                                Text("ВАШИ ДИАЛОГИ", color = SecondaryText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.8.sp)
-                                Text("Сообщения", color = MainText, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.65).sp, modifier = Modifier.padding(top = 2.dp))
+                                Text("ВАШИ ДИАЛОГИ", color = SecondaryText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp)
+                                Text("Недавние", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.45).sp, modifier = Modifier.padding(top = 2.dp))
                             }
-                            Text("${visibleChats.size} чатов", color = SecondaryText, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
+                            Text("${visibleChats.size} диалогов", color = SecondaryText, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
                         }
                         LazyRow(
                             modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(end = 4.dp)
                         ) {
-                            item { FilterChip(selected = chatListFilter == "all", onClick = { chatListFilter = "all" }, label = { Text("Все чаты") }) }
+                            item { FilterChip(selected = chatListFilter == "all", onClick = { chatListFilter = "all" }, label = { Text("Все") }) }
                             item { FilterChip(selected = chatListFilter == "unread", onClick = { chatListFilter = "unread" }, label = { Text("Непрочитанные") }) }
-                            item { FilterChip(selected = chatListFilter == "favorites", onClick = { chatListFilter = "favorites" }, label = { Text("Избранные чаты") }) }
+                            item { FilterChip(selected = chatListFilter == "favorites", onClick = { chatListFilter = "favorites" }, label = { Text("Избранное") }) }
                         }
                         if (error.isNotBlank()) Text(error, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
                         if (visibleChats.isEmpty()) {
@@ -2516,7 +2524,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         Modifier.fillMaxWidth().padding(vertical = 1.dp)
                                             .clip(RoundedCornerShape(12.dp))
                                             .clickable { openChat(chat) }
-                                            .padding(start = 4.dp, end = 2.dp, top = 12.dp, bottom = 12.dp),
+                                            .padding(start = 2.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         ChatListAvatar(chat.title, chat.avatar, chat.kind == "group", chat.unreadCount > 0)
@@ -2528,8 +2536,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                 }
                                             }
                                             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(if (chat.kind == "group") Icons.Default.GroupAdd else Icons.Default.ChatBubbleOutline, null, tint = SecondaryText, modifier = Modifier.size(13.dp))
-                                                Text(chatPreviews[chat.id] ?: if (chat.title == "⭐ Избранное") "Личные заметки и сохранённые сообщения" else if (chat.kind == "group") "Групповой чат" else "Начните общение", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp).weight(1f), maxLines = 1)
+                                                Text(chatPreviews[chat.id] ?: if (chat.title == "⭐ Избранное") "Личные заметки и сохранённые сообщения" else if (chat.kind == "group") "Групповой чат" else "Начните общение", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
                                                 if (chat.unreadCount > 0) {
                                                     Box(Modifier.clip(CircleShape).background(Accent).defaultMinSize(minWidth = 22.dp).padding(horizontal = 7.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
                                                         Text(chat.unreadCount.coerceAtMost(99).toString(), color = Bg, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -3278,7 +3285,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                     ) {
                         Column(Modifier.fillMaxSize()) {
                         Row(
-                            Modifier.fillMaxWidth().background(Surface1).border(1.dp, Surface2.copy(alpha = 0.72f)).padding(horizontal = 6.dp, vertical = 8.dp),
+                            Modifier.fillMaxWidth().background(Surface1).border(1.dp, Surface2.copy(alpha = 0.72f)).padding(horizontal = 10.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(onClick = { selected = null; peerReadReceiptAt = null; messages = emptyList(); replyTarget = null; loadChats() }) {
@@ -5214,7 +5221,7 @@ private fun PeopleDirectoryScreen(
 private fun NexuraBottomBar(selected: String, profileSelected: Boolean, onSelect: (String) -> Unit, onProfile: () -> Unit) {
     Surface(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), color = Surface1, shape = RoundedCornerShape(18.dp), shadowElevation = 2.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Surface2.copy(alpha = 0.72f))) {
         Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf(Triple("settings", "Настройки", Icons.Default.Settings), Triple("contacts", "Люди", Icons.Default.GroupAdd), Triple("chats", "Чаты", Icons.Default.ChatBubbleOutline)).forEach { (key, label, icon) ->
+            listOf(Triple("chats", "Чаты", Icons.Default.ChatBubbleOutline), Triple("contacts", "Люди", Icons.Default.GroupAdd), Triple("social", "Лента", Icons.Default.DynamicFeed)).forEach { (key, label, icon) ->
                 val active = selected == key && !profileSelected
                 val scale by animateFloatAsState(if (active) 1.08f else 1f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f), label = "nav-$key")
                 val itemColor by animateColorAsState(if (active) Accent.copy(alpha = 0.15f) else Color.Transparent, animationSpec = spring(stiffness = 420f), label = "nav-color-$key")
