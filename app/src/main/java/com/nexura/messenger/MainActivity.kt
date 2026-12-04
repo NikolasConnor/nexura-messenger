@@ -2126,8 +2126,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 items(socialStories.filter { it.userId != store.userId }, key = { it.id }) { story ->
                                     Column(
                                         Modifier.width(72.dp).clickable {
-                                            mediaViewerUri = Uri.parse(story.mediaUrl)
-                                            mediaViewerType = if (story.mediaType == "video") "video" else "image"
+                                            selectedSocialStory = story
                                         },
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
