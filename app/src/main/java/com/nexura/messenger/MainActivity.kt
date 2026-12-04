@@ -4200,57 +4200,41 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                     }
                                 }
                             }
+                            var composerActionsExpanded by remember(chat.id) { mutableStateOf(false) }
                             Row(
                                 modifier = Modifier.fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 7.dp)
-                                    .clip(RoundedCornerShape(25.dp))
-                                    .background(Surface1)
-                                    .border(1.dp, Surface2.copy(alpha = 0.9f), RoundedCornerShape(25.dp))
+                                    .padding(horizontal = 9.dp, vertical = 8.dp)
+                                    .clip(RoundedCornerShape(28.dp))
+                                    .background(Color(0xFF171326))
+                                    .border(1.dp, Color(0xFF302943), RoundedCornerShape(28.dp))
                                     .padding(horizontal = 7.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.Bottom
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (peerTyping) {
-                                    Text("Печатает…", color = Accent, fontSize = 11.sp,
-                                        modifier = Modifier.padding(start = 4.dp, end = 3.dp, bottom = 5.dp))
-                                }
                                 IconButton(
-                                    onClick = { mediaPicker.launch(arrayOf("*/*")) },
-                                    enabled = !sendingImage && !recordingVoice,
-                                    modifier = Modifier.size(44.dp).clip(CircleShape)
-                                        .background(Surface2).align(Alignment.Bottom)
+                                    onClick = { composerActionsExpanded = !composerActionsExpanded },
+                                    modifier = Modifier.size(40.dp)
                                 ) {
-                                    if (sendingImage) CircularProgressIndicator(Modifier.size(19.dp), strokeWidth = 2.dp, color = Accent)
-                                    else Icon(Icons.Default.Add, "Прикрепить фото или файл", tint = Accent, modifier = Modifier.size(23.dp))
+                                    Icon(Icons.Default.EmojiEmotions, "Эмодзи и вложения", tint = Color(0xFF9BA8BC), modifier = Modifier.size(25.dp))
                                 }
-                                Spacer(Modifier.width(7.dp))
                                 OutlinedTextField(
                                     value = draft,
                                     onValueChange = {
                                         draft = it
                                         chatDrafts[chat.id] = it
                                     },
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 132.dp),
-                                    placeholder = { Text("Сообщение", fontSize = 14.sp, color = SecondaryText) },
+                                    modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 112.dp),
+                                    placeholder = { Text("Сообщение", fontSize = 15.sp, color = Color(0xFF9295A8)) },
                                     minLines = 1,
                                     maxLines = 4,
-                                    shape = RoundedCornerShape(20.dp),
-                                    textStyle = androidx.compose.ui.text.TextStyle(
-                                        color = MainText,
-                                        fontSize = 15.sp,
-                                        lineHeight = 20.sp
-                                    ),
+                                    shape = RoundedCornerShape(4.dp),
+                                    textStyle = androidx.compose.ui.text.TextStyle(color = MainText, fontSize = 15.sp, lineHeight = 20.sp),
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedTextColor = MainText,
-                                        unfocusedTextColor = MainText,
-                                        cursorColor = Accent,
-                                        focusedContainerColor = Surface2,
-                                        unfocusedContainerColor = Surface2,
-                                        disabledContainerColor = Surface2,
-                                        focusedBorderColor = Accent.copy(alpha = 0.65f),
-                                        unfocusedBorderColor = Color.Transparent,
+                                        focusedTextColor = MainText, unfocusedTextColor = MainText,
+                                        cursorColor = Accent, focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
+                                        focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
                                         disabledBorderColor = Color.Transparent,
-                                        focusedPlaceholderColor = SecondaryText,
-                                        unfocusedPlaceholderColor = SecondaryText
+                                        focusedPlaceholderColor = Color(0xFF9295A8), unfocusedPlaceholderColor = Color(0xFF9295A8)
                                     ),
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                     keyboardActions = KeyboardActions(onSend = {
@@ -4260,19 +4244,34 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         else if (text.isNotEmpty()) sendSecureMessage(chat, text, replyTarget?.id)
                                     })
                                 )
-                                Spacer(Modifier.width(2.dp))
-                                IconButton(
-                                    onClick = { scheduleDraft(chat) },
-                                    enabled = draft.isNotBlank() && !recordingVoice,
-                                    modifier = Modifier.size(40.dp).align(Alignment.Bottom)
-                                ) { Icon(Icons.Default.Schedule, "Отложить отправку", tint = if (draft.isNotBlank()) Accent else SecondaryText) }
-                                Spacer(Modifier.width(3.dp))
+                                Box {
+                                    IconButton(
+                                        onClick = { composerActionsExpanded = true },
+                                        enabled = !sendingImage && !recordingVoice,
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        if (sendingImage) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Accent)
+                                        else Icon(Icons.Default.AttachFile, "Прикрепить файл", tint = Color(0xFF9BA8BC), modifier = Modifier.size(25.dp))
+                                    }
+                                    DropdownMenu(
+                                        expanded = composerActionsExpanded,
+                                        onDismissRequest = { composerActionsExpanded = false },
+                                        modifier = Modifier.background(Surface1)
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Фото и файлы") },
+                                            leadingIcon = { Icon(Icons.Default.AttachFile, null, tint = Accent) },
+                                            onClick = { composerActionsExpanded = false; mediaPicker.launch(arrayOf("*/*")) }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Отложить отправку") },
+                                            leadingIcon = { Icon(Icons.Default.Schedule, null, tint = Accent) },
+                                            enabled = draft.isNotBlank() && !recordingVoice,
+                                            onClick = { composerActionsExpanded = false; scheduleDraft(chat) }
+                                        )
+                                    }
+                                }
                                 val hasOutgoingContent = draft.isNotBlank() || pendingMediaUri != null
-                                val sendButtonScale by animateFloatAsState(
-                                    targetValue = if (hasOutgoingContent || recordingVoice) 1.06f else 1f,
-                                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
-                                    label = "composer-action-scale"
-                                )
                                 IconButton(
                                     onClick = {
                                         if (hasOutgoingContent) {
@@ -4280,33 +4279,23 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                             val media = pendingMediaUri
                                             if (media != null && !sendingImage) sendPendingMedia(chat, media, text, replyTarget?.id)
                                             else if (text.isNotEmpty()) sendSecureMessage(chat, text, replyTarget?.id)
-                                        } else if (!recordingVoice) {
-                                            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                        } else {
-                                            stopVoiceRecording(chat)
-                                        }
+                                        } else if (!recordingVoice) audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        else stopVoiceRecording(chat)
                                     },
                                     enabled = !sendingImage || draft.isNotBlank(),
-                                    modifier = Modifier.size(46.dp)
-                                        .graphicsLayer { scaleX = sendButtonScale; scaleY = sendButtonScale }
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (hasOutgoingContent || recordingVoice) Brush.linearGradient(listOf(Accent, Accent2))
-                                            else Brush.linearGradient(listOf(Surface2, Surface2))
-                                        )
-                                        .align(Alignment.Bottom)
+                                    modifier = Modifier.size(44.dp).clip(CircleShape)
+                                        .background(if (hasOutgoingContent || recordingVoice) Accent.copy(alpha = 0.20f) else Color(0xFF302943))
                                 ) {
-                                    if (sendingImage && draft.isBlank()) CircularProgressIndicator(Modifier.size(19.dp), color = Bg, strokeWidth = 2.dp)
-                                    else if (hasOutgoingContent) Icon(Icons.Default.Send, "Отправить", tint = Bg, modifier = Modifier.size(21.dp))
+                                    if (sendingImage && draft.isBlank()) CircularProgressIndicator(Modifier.size(18.dp), color = Accent, strokeWidth = 2.dp)
+                                    else if (hasOutgoingContent) Icon(Icons.Default.Send, "Отправить", tint = Accent, modifier = Modifier.size(21.dp))
                                     else Icon(
                                         if (recordingVoice) Icons.Default.Stop else Icons.Default.Mic,
-                                        if (recordingVoice) "Остановить и отправить голосовое" else "Записать голосовое",
-                                        tint = if (recordingVoice) Bg else Accent,
-                                        modifier = Modifier.size(22.dp)
+                                        if (recordingVoice) "Остановить запись" else "Записать голосовое",
+                                        tint = if (recordingVoice) Danger else MainText,
+                                        modifier = Modifier.size(23.dp)
                                     )
                                 }
-                        }
-                        }
+                            }
                             }
                         }
                         }
