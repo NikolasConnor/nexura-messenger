@@ -4867,11 +4867,11 @@ private fun AudioMessagePlayer(
     val active = AudioPlaybackService.activeUri == uri.toString()
 
     Column(
-        Modifier.widthIn(min = 245.dp, max = 300.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF30234B), Surface2)))
-            .border(1.dp, Accent.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
-            .padding(horizontal = 12.dp, vertical = 11.dp)
+        Modifier.widthIn(min = 270.dp, max = 320.dp)
+            .clip(RoundedCornerShape(19.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF49336B), Color(0xFF302443))))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(19.dp))
+            .padding(horizontal = 13.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
@@ -4894,22 +4894,62 @@ private fun AudioMessagePlayer(
                         }
                     }
                 },
-                modifier = Modifier.size(48.dp).clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Accent, Accent2)))
+                modifier = Modifier.size(46.dp).clip(CircleShape).background(Color.White)
             ) {
-                if (loading) CircularProgressIndicator(Modifier.size(21.dp), color = Bg, strokeWidth = 2.dp)
+                if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Color(0xFF49336B), strokeWidth = 2.dp)
                 else Icon(
                     if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                     if (playing) "Пауза" else "Воспроизвести",
-                    tint = Bg,
-                    modifier = Modifier.size(27.dp)
+                    tint = Color(0xFF49336B),
+                    modifier = Modifier.size(28.dp)
                 )
             }
-            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text(title, color = MainText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text(subtitle, color = SecondaryText, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().height(34.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val heights = listOf(10,18,13,25,16,29,20,12,24,32,17,26,13,21,30,16,24,11,28,19,32,14,23,17,29,12,21,27,15,24,18,31)
+                    heights.forEachIndexed { index, height ->
+                        Box(
+                            Modifier.weight(1f).height(height.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    if (active && durationMs > 0L && index.toFloat() / heights.size <= positionMs.toFloat() / durationMs.toFloat())
+                                        Color.White
+                                    else Color.White.copy(alpha = 0.48f)
+                                )
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (loading) "Загрузка…" else formatTime(positionMs), color = Color.White.copy(alpha = 0.78f), fontSize = 10.sp)
+                    Text(if (durationMs > 0L) formatTime(durationMs) else "--:--", color = Color.White.copy(alpha = 0.78f), fontSize = 10.sp)
+                }
             }
-            Icon(Icons.Default.GraphicEq, contentDescription = "Аудио", tint = Accent, modifier = Modifier.padding(start = 6.dp).size(22.dp))
+            IconButton(
+                onClick = {
+                    if (!transcript.isNullOrBlank()) transcriptExpanded = !transcriptExpanded
+                    else scope.launch {
+                        transcribing = true
+                        transcriptionError = null
+                        try {
+                            val result = AudioTranscriber.transcribe(context, uri)
+                            transcript = result
+                            runCatching { transcriptPrefs?.edit()?.putString(messageId, result)?.apply() }
+                            transcriptExpanded = true
+                        } catch (e: Exception) {
+                            transcriptionError = e.message ?: "Не удалось расшифровать голосовое сообщение"
+                        } finally { transcribing = false }
+                    }
+                },
+                enabled = !transcribing,
+                modifier = Modifier.size(34.dp)
+            ) {
+                if (transcribing) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                else Icon(Icons.Default.KeyboardArrowDown, if (transcriptExpanded) "Скрыть расшифровку" else "Расшифровать", tint = Color.White.copy(alpha = 0.9f))
+            }
         }
         Slider(
             value = if (active && durationMs > 0L) positionMs.coerceIn(0L, durationMs).toFloat() else 0f,
