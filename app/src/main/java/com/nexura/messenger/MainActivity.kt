@@ -3738,7 +3738,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         label = "message-swipe-reply"
                                     )
                                     Row(
-                                        Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                                        Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 3.dp)
                                             .pointerInput(msg.id) {
                                                 var horizontalDrag = 0f
                                                 detectHorizontalDragGestures(
@@ -3763,7 +3763,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                             },
                                         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                                     ) {
-                                        Column(Modifier.widthIn(max = 320.dp).graphicsLayer { translationX = swipeTranslation }) {
+                                        Column(Modifier.widthIn(max = 330.dp).graphicsLayer { translationX = swipeTranslation }) {
                                         Column(
                                             Modifier.clip(RoundedCornerShape(
                                                 topStart = 20.dp, topEnd = 20.dp,
@@ -3775,7 +3775,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                     onClick = { reactionPickerFor = null; openMessageMenu = null },
                                                     onLongClick = { openMessageMenu = null; reactionPickerFor = msg.id }
                                                 )
-                                                .padding(horizontal = 15.dp, vertical = 12.dp)
+                                                .padding(horizontal = 12.dp, vertical = 9.dp)
                                         ) {
                                             if (msg.encrypted) {
                                                 Text("🔒 Зашифровано E2EE", color = Success, fontSize = 10.sp, modifier = Modifier.padding(bottom = 4.dp))
@@ -3872,7 +3872,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                     AsyncImage(
                                                         model = mediaUri,
                                                         contentDescription = "Фото",
-                                                        modifier = Modifier.width(230.dp).heightIn(max = 250.dp).clip(RoundedCornerShape(12.dp))
+                                                        modifier = Modifier.fillMaxWidth().heightIn(min = 170.dp, max = 320.dp).clip(RoundedCornerShape(12.dp))
                                                             .clickable { mediaViewerUri = mediaUri; mediaViewerType = "image"; mediaViewerItems = messages.filter { it.messageType == "media" && it.encrypted && (it.mediaKind == "image" || it.mediaKind == "video") }; mediaViewerIndex = mediaViewerItems.indexOfFirst { it.id == msg.id }.coerceAtLeast(0) },
                                                         contentScale = ContentScale.Crop
                                                     )
@@ -3881,7 +3881,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                     }
                                                 }
                                             } else if (msg.messageType == "image") {
-                                                AsyncImage(model = msg.content, contentDescription = "Изображение", modifier = Modifier.width(230.dp).heightIn(max = 250.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                                                AsyncImage(model = msg.content, contentDescription = "Изображение", modifier = Modifier.fillMaxWidth().heightIn(min = 170.dp, max = 320.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
                                             } else {
                                                 Text(msg.content, color = MainText, fontSize = 15.sp, lineHeight = 21.sp)
                                             }
