@@ -2123,26 +2123,50 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         Text("Моя история", color = MainText, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
                                     }
                                 }
-                                items(socialStories.filter { it.userId != store.userId }, key = { it.id }) { story ->
+                                items(
+                                    socialStories.filter { it.userId != store.userId }
+                                        .groupBy { it.userId }.values.toList(),
+                                    key = { it.first().userId }
+                                ) { ownerStories ->
+                                    val orderedStories = ownerStories.sortedByDescending { it.createdAt }
+                                    val story = orderedStories.first()
+                                    val storyOwner = contactsUsers.firstOrNull { it.id == story.userId }
+                                    val segmentCount = orderedStories.size
                                     Column(
                                         Modifier.width(72.dp).clickable {
                                             selectedSocialStory = story
                                         },
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        val storyOwner = contactsUsers.firstOrNull { it.id == story.userId }
-                                        Box(
-                                            Modifier.size(62.dp).clip(CircleShape)
-                                                .border(2.dp, Accent, CircleShape).padding(3.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (storyOwner != null) Avatar(storyOwner.displayName, storyOwner.avatar)
-                                            else AsyncImage(
-                                                model = story.mediaUrl,
-                                                contentDescription = "Открыть историю",
-                                                modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                                contentScale = ContentScale.Crop
-                                            )
+                                        Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
+                                            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                                                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx())
+                                                val gap = if (segmentCount > 1) 7f else 0f
+                                                val segmentSweep = 360f / segmentCount - gap
+                                                repeat(segmentCount) { index ->
+                                                    drawArc(
+                                                        color = Accent,
+                                                        startAngle = -90f + index * (360f / segmentCount) + gap / 2f,
+                                                        sweepAngle = segmentSweep,
+                                                        useCenter = false,
+                                                        style = stroke
+                                                    )
+                                                }
+                                            }
+                                            Box(
+                                                Modifier.size(56.dp).clip(CircleShape)
+                                                    .background(Surface1)
+                                                    .border(1.dp, Surface2, CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (storyOwner != null) Avatar(storyOwner.displayName, storyOwner.avatar)
+                                                else AsyncImage(
+                                                    model = story.mediaUrl,
+                                                    contentDescription = "Открыть историю",
+                                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                                    contentScale = ContentScale.Crop
+                                                )
+                                            }
                                         }
                                         Text(
                                             storyOwner?.displayName ?: story.caption.ifBlank { "История" },
