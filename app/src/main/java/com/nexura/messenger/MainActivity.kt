@@ -3629,8 +3629,26 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             else messages.filter { it.content.contains(chatSearchQuery.trim(), ignoreCase = true) }
                         }
                         if (messages.isEmpty()) {
-                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Text(if (busy) "Загружаем сообщения…" else "Напишите первое сообщение 👋", color = SecondaryText, fontSize = 13.sp)
+                            Box(
+                                Modifier.weight(1f).fillMaxWidth()
+                                    .background(chatWallpaperColor)
+                                    .then(if (chatWallpaperImage != null) Modifier.paint(rememberAsyncImagePainter(chatWallpaperImage), contentScale = ContentScale.Crop) else Modifier.nexuraWallpaperPattern(chatWallpaperId)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    Modifier.padding(horizontal = 28.dp)
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(Surface2.copy(alpha = 0.78f))
+                                        .border(1.dp, Accent.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                                        .padding(horizontal = 30.dp, vertical = 28.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text("Здесь пусто", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                                    Spacer(Modifier.height(34.dp))
+                                    Text("Напишите сообщение", color = MainText, fontSize = 17.sp, textAlign = TextAlign.Center)
+                                    Spacer(Modifier.height(18.dp))
+                                    Text("👋", fontSize = 28.sp)
+                                }
                             }
                         } else {
                             if (visibleMessages.isEmpty()) {
@@ -3704,7 +3722,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 }
                                 LazyColumn(
                                     state = messageListState,
-                                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).clip(RoundedCornerShape(16.dp)).background(chatWallpaperColor).then(if (chatWallpaperImage != null) Modifier.paint(rememberAsyncImagePainter(chatWallpaperImage), contentScale = ContentScale.Crop) else Modifier.nexuraWallpaperPattern(chatWallpaperId)),
+                                    modifier = Modifier.weight(1f).fillMaxWidth().background(chatWallpaperColor).then(if (chatWallpaperImage != null) Modifier.paint(rememberAsyncImagePainter(chatWallpaperImage), contentScale = ContentScale.Crop) else Modifier.nexuraWallpaperPattern(chatWallpaperId)),
                                     contentPadding = PaddingValues(bottom = 16.dp)
                                 ) {
                                     items(visibleMessages, key = { it.id }, contentType = { it.messageType }) { msg ->
