@@ -108,6 +108,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Notifications
@@ -295,6 +296,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var pendingDownloadFile by remember { mutableStateOf<File?>(null) }
     var mediaViewerUri by remember { mutableStateOf<Uri?>(null) }
     var mediaViewerType by remember { mutableStateOf("image") }
+    var mediaViewerMuted by remember { mutableStateOf(false) }
     var mediaViewerItems by remember { mutableStateOf(emptyList<MessageItem>()) }
     var mediaViewerIndex by remember { mutableIntStateOf(0) }
     var chatGallery by remember { mutableStateOf<List<MessageItem>?>(null) }
@@ -4465,7 +4467,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                     if (story.mediaType == "video") {
                         Box(Modifier.fillMaxSize().background(Color(0xFF171326)), contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.PlayArrow, contentDescription = "Воспроизвести видеоисторию", tint = Color.White, modifier = Modifier.size(72.dp).clickable {
-                                mediaViewerUri = Uri.parse(story.mediaUrl); mediaViewerType = "video"; selectedSocialStory = null
+                                mediaViewerUri = Uri.parse(story.mediaUrl); mediaViewerType = "video"; mediaViewerMuted = storyMuted; selectedSocialStory = null
                             })
                         }
                     } else AsyncImage(model = story.mediaUrl, contentDescription = "История пользователя", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -4491,7 +4493,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             Text(authorName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             Text("${messageDateLabel(story.createdAt).lowercase(Locale("ru"))} в ${chatTimeLabel(story.createdAt)}", color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp)
                         }
-                        IconButton(onClick = { storyMuted = !storyMuted }) { Icon(Icons.Default.VolumeOff, contentDescription = if (storyMuted) "Звук выключен" else "Звук включён", tint = Color.White) }
+                        IconButton(onClick = { storyMuted = !storyMuted }) { Icon(if (storyMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, contentDescription = if (storyMuted) "Звук выключен" else "Звук включён", tint = Color.White) }
                         IconButton(onClick = { error = "Дополнительные действия с историей пока недоступны" }) { Icon(Icons.Default.MoreVert, contentDescription = "Меню истории", tint = Color.White) }
                     }
                     if (story.caption.isNotBlank()) Text(story.caption, color = Color.White, fontSize = 16.sp, modifier = Modifier.align(Alignment.Center).padding(horizontal = 28.dp).background(Color(0x66000000), RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 14.dp))
@@ -4530,7 +4532,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                     }
                 )
             }, contentAlignment = Alignment.Center) {
-                if (mediaViewerType == "video") NexuraVideoPlayer(uri = mediaViewerUri!!, onClose = { mediaViewerUri = null; mediaViewerItems = emptyList() })
+                if (mediaViewerType == "video") NexuraVideoPlayer(uri = mediaViewerUri!!, initialMuted = mediaViewerMuted, onClose = { mediaViewerUri = null; mediaViewerItems = emptyList() })
                 else AsyncImage(model = mediaViewerUri, contentDescription = "Фото на весь экран", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 if (mediaViewerType != "video") {
                     Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = 16.dp, top = 30.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4649,7 +4651,7 @@ private fun isVideoCover(value: String): Boolean =
     value.substringBefore("?").lowercase().let { it.endsWith(".mp4") || it.endsWith(".webm") || it.endsWith(".mov") || it.endsWith(".m4v") }
 
 @Composable
-private fun NexuraVideoPlayer(uri: Uri, onClose: () -> Unit) {
+private fun NexuraVideoPlayer(uri: Uri, initialMuted: Boolean = false, onClose: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var playbackError by remember(uri) { mutableStateOf<String?>(null) }
@@ -4658,11 +4660,12 @@ private fun NexuraVideoPlayer(uri: Uri, onClose: () -> Unit) {
     var duration by remember(uri) { mutableLongStateOf(0L) }
     var showControls by remember(uri) { mutableStateOf(true) }
     var dragging by remember(uri) { mutableStateOf(false) }
-    var muted by remember(uri) { mutableStateOf(false) }
+    var muted by remember(uri) { mutableStateOf(initialMuted) }
 
     val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(uri))
+            volume = if (initialMuted) 0f else 1f
             repeatMode = Player.REPEAT_MODE_OFF
             prepare()
             playWhenReady = true
