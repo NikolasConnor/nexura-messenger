@@ -77,6 +77,8 @@ import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -1164,6 +1166,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
 
                 val ownProfile = api.myProfile() // Create a profile row for accounts that have not opened settings yet.
                 profileName = ownProfile.displayName
+                profileEmail = runCatching { api.currentUserEmail() }.getOrDefault("")
                 profileUsername = ownProfile.username
                 usernameDraft = ownProfile.username
                 usernameSetupRequired = ownProfile.username.isBlank()
@@ -2008,7 +2011,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         finally { socialBusy = false }
                                     }
                                 },
-                                onProfile = { settingsOpen = false; homeTab = "profile"; scope.launch { try { val p = api.myProfile(); profileName = p.displayName; profileUsername = p.username; usernameDraft = p.username; profileAvatar = p.avatar.ifBlank { "🙂" }; profileBio = p.bio; profileBannerUrl = p.bannerUrl; socialPhotos = api.profilePhotos(store.userId.orEmpty()); socialStories = api.activeStories().filter { it.userId == store.userId } } catch (e: Exception) { error = e.message ?: "Не удалось загрузить профиль" } } }
+                                onProfile = { settingsOpen = false; homeTab = "profile"; scope.launch { try { val p = api.myProfile(); profileName = p.displayName; profileEmail = api.currentUserEmail(); profileUsername = p.username; usernameDraft = p.username; profileAvatar = p.avatar.ifBlank { "🙂" }; profileBio = p.bio; profileAge = p.age?.toString().orEmpty(); profileBannerUrl = p.bannerUrl; socialPhotos = api.profilePhotos(store.userId.orEmpty()); socialStories = api.activeStories().filter { it.userId == store.userId } } catch (e: Exception) { error = e.message ?: "Не удалось загрузить профиль" } } }
                             )
                         }
                     }
@@ -2678,7 +2681,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 settingsOpen = false; homeTab = "profile"
                                 error = ""; notice = ""
                                 scope.launch {
-                                    try { val p = api.myProfile(); profileName = p.displayName; profileUsername = p.username; usernameDraft = p.username; profileAvatar = p.avatar.ifBlank { "🙂" }; profileBio = p.bio; profileBannerUrl = p.bannerUrl; socialPhotos = api.profilePhotos(store.userId.orEmpty()); socialStories = api.activeStories().filter { it.userId == store.userId } }
+                                    try { val p = api.myProfile(); profileName = p.displayName; profileEmail = api.currentUserEmail(); profileUsername = p.username; usernameDraft = p.username; profileAvatar = p.avatar.ifBlank { "🙂" }; profileBio = p.bio; profileAge = p.age?.toString().orEmpty(); profileBannerUrl = p.bannerUrl; socialPhotos = api.profilePhotos(store.userId.orEmpty()); socialStories = api.activeStories().filter { it.userId == store.userId } }
                                     catch (e: Exception) { error = e.message ?: "Не удалось загрузить профиль" }
                                 }
                             }
