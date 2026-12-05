@@ -4715,6 +4715,7 @@ private fun NexuraVideoPlayer(uri: Uri, initialMuted: Boolean = false, onClose: 
     var showControls by remember(uri) { mutableStateOf(true) }
     var dragging by remember(uri) { mutableStateOf(false) }
     var muted by remember(uri) { mutableStateOf(initialMuted) }
+    val latestOnEnded = rememberUpdatedState(onEnded)
 
     val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
@@ -4735,7 +4736,7 @@ private fun NexuraVideoPlayer(uri: Uri, initialMuted: Boolean = false, onClose: 
             override fun onPlaybackStateChanged(state: Int) {
                 duration = player.duration.coerceAtLeast(0L)
                 if (state == Player.STATE_READY) playbackError = null
-                if (state == Player.STATE_ENDED) onEnded?.invoke()
+                if (state == Player.STATE_ENDED) latestOnEnded.value?.invoke()
             }
         }
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
