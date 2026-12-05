@@ -4458,6 +4458,20 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
             val story = selectedSocialStory!!
             val queue = socialStoryQueue.ifEmpty { listOf(story) }
             val storyIndex = queue.indexOfFirst { it.id == story.id }.coerceAtLeast(0)
+            var storyProgress by remember(story.id) { mutableStateOf(0f) }
+            LaunchedEffect(story.id) {
+                for (tick in 1..100) {
+                    storyProgress = tick / 100f
+                    kotlinx.coroutines.delay(50L)
+                }
+                if (storyIndex < queue.lastIndex) {
+                    selectedSocialStory = queue[storyIndex + 1]
+                    runCatching { socialStoryLikes = api.storyReaction(queue[storyIndex + 1].id) }
+                } else {
+                    selectedSocialStory = null
+                    socialStoryQueue = emptyList()
+                }
+            }
             val author = contactsUsers.firstOrNull { it.id == story.userId }
             val authorName = if (story.userId == store.userId) profileName.ifBlank { "Вы" } else author?.displayName ?: "Пользователь"
             val authorAvatar = if (story.userId == store.userId) profileAvatar else author?.avatar.orEmpty()
@@ -4482,7 +4496,12 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         })
                     }
                     Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        queue.forEachIndexed { index, _ -> Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(4.dp)).background(if (index <= storyIndex) Color.White else Color.White.copy(alpha = 0.35f))) }
+                        queue.forEachIndexed { index, _ ->
+                            Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.35f))) {
+                                val progress = when { index < storyIndex -> 1f; index == storyIndex -> storyProgress; else -> 0f }
+                                Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(Color.White))
+                            }
+                        }
                     }
                     Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(start = 14.dp, end = 8.dp, top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
