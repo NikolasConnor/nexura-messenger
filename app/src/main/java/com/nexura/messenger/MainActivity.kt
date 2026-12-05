@@ -106,6 +106,10 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -366,6 +370,8 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var socialCaption by remember { mutableStateOf("") }
     var selectedSocialPhoto by remember { mutableStateOf<SocialMediaItem?>(null) }
     var selectedSocialStory by remember { mutableStateOf<SocialMediaItem?>(null) }
+    var socialStoryQueue by remember { mutableStateOf(emptyList<SocialMediaItem>()) }
+    var storyMuted by remember { mutableStateOf(true) }
     var socialPhotoLikes by remember { mutableStateOf(SocialReactionState(0, false)) }
     var socialStoryLikes by remember { mutableStateOf(SocialReactionState(0, false)) }
     var socialPhotoComments by remember { mutableStateOf(emptyList<SocialPhotoComment>()) }
@@ -2149,7 +2155,10 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                     val segmentCount = orderedStories.size
                                     Column(
                                         Modifier.width(72.dp).clickable {
-                                            selectedSocialStory = story
+                                            socialStoryQueue = orderedStories
+                                             selectedSocialStory = story
+                                             storyMuted = true
+                                             scope.launch { runCatching { socialStoryLikes = api.storyReaction(story.id) } }
                                         },
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
@@ -2372,7 +2381,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 onEdit = { settingsOpen = true },
                                 onOpenSettings = { homeTab = "settings" },
                                 onAddStory = { socialCaption = ""; storyPicker.launch(arrayOf("image/*", "video/*")) },
-                                onOpenStory = { item -> selectedSocialStory = item; scope.launch { runCatching { socialStoryLikes = api.storyReaction(item.id) } } },
+                                onOpenStory = { item -> socialStoryQueue = socialStories; selectedSocialStory = item; storyMuted = true; scope.launch { runCatching { socialStoryLikes = api.storyReaction(item.id) } } },
                                 onAddPhoto = { socialCaption = ""; profilePhotoPublisher.launch(arrayOf("image/*")) },
                                 onOpenPhoto = { item -> mediaViewerUri = Uri.parse(item.mediaUrl); mediaViewerType = "image" }
                             )
@@ -4445,55 +4454,62 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     
         if (selectedSocialStory != null) {
             val story = selectedSocialStory!!
-            AlertDialog(
-                onDismissRequest = { if (!socialInteractionBusy) selectedSocialStory = null },
-                title = { Text("История") },
-                text = {
-                    Column {
-                        if (story.mediaType == "video") {
-                            Box(
-                                Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(14.dp)).background(Surface2)
-                                    .clickable { selectedSocialStory = null; mediaViewerUri = Uri.parse(story.mediaUrl); mediaViewerType = "video" },
-                                contentAlignment = Alignment.Center
-                            ) { Icon(Icons.Default.PlayArrow, "Воспроизвести видеоисторию", tint = Color.White, modifier = Modifier.size(56.dp)) }
-                        } else {
-                            AsyncImage(model = story.mediaUrl, contentDescription = "История", modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(14.dp)).clickable { selectedSocialStory = null; mediaViewerUri = Uri.parse(story.mediaUrl); mediaViewerType = "image" }, contentScale = ContentScale.Crop)
+            val queue = socialStoryQueue.ifEmpty { listOf(story) }
+            val storyIndex = queue.indexOfFirst { it.id == story.id }.coerceAtLeast(0)
+            val author = contactsUsers.firstOrNull { it.id == story.userId }
+            val authorName = if (story.userId == store.userId) profileName.ifBlank { "Вы" } else author?.displayName ?: "Пользователь"
+            val authorAvatar = if (story.userId == store.userId) profileAvatar else author?.avatar.orEmpty()
+            val storyContext = LocalContext.current
+            Dialog(onDismissRequest = { if (!socialInteractionBusy) { selectedSocialStory = null; socialStoryQueue = emptyList() } }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    if (story.mediaType == "video") {
+                        Box(Modifier.fillMaxSize().background(Color(0xFF171326)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = "Воспроизвести видеоисторию", tint = Color.White, modifier = Modifier.size(72.dp).clickable {
+                                mediaViewerUri = Uri.parse(story.mediaUrl); mediaViewerType = "video"; selectedSocialStory = null
+                            })
                         }
-                        if (story.caption.isNotBlank()) Text(story.caption, color = MainText, modifier = Modifier.padding(top = 8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(enabled = !socialInteractionBusy, onClick = { scope.launch { socialInteractionBusy = true; try { socialStoryLikes = api.toggleStoryLike(story.id) } catch (e: Exception) { error = e.message ?: "Не удалось поставить лайк" } finally { socialInteractionBusy = false } } }) {
-                                Text(if (socialStoryLikes.likedByMe) "♥  Лайк " + socialStoryLikes.count else "♡  Лайк " + socialStoryLikes.count, color = if (socialStoryLikes.likedByMe) Accent else MainText)
-                            }
-                            Text("История исчезнет через 24 часа", color = SecondaryText, fontSize = 11.sp)
+                    } else AsyncImage(model = story.mediaUrl, contentDescription = "История пользователя", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent, Color.Transparent, Color(0x99000000)))))
+                    Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        queue.forEachIndexed { index, _ -> Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(4.dp)).background(if (index <= storyIndex) Color.White else Color.White.copy(alpha = 0.35f))) }
+                    }
+                    Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(start = 14.dp, end = 8.dp, top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+                            if (authorAvatar.startsWith("http")) AsyncImage(model = authorAvatar, contentDescription = "Аватар автора истории", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            else Text(authorAvatar.ifBlank { authorName.take(1) }.take(2), color = Color.White, fontWeight = FontWeight.Bold)
                         }
-                        if (story.userId != store.userId) {
-                            OutlinedTextField(value = socialReplyDraft, onValueChange = { socialReplyDraft = it.take(1000) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text("Ответить автору в личку…") }, maxLines = 3, shape = RoundedCornerShape(12.dp), colors = authFieldColors())
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(authorName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("\${messageDateLabel(story.createdAt).lowercase(Locale("ru"))} в \${chatTimeLabel(story.createdAt)}", color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp)
+                        }
+                        IconButton(onClick = { storyMuted = !storyMuted }) { Icon(Icons.Default.VolumeOff, contentDescription = if (storyMuted) "Звук выключен" else "Звук включён", tint = Color.White) }
+                        IconButton(onClick = { error = "Дополнительные действия с историей пока недоступны" }) { Icon(Icons.Default.MoreVert, contentDescription = "Меню истории", tint = Color.White) }
+                    }
+                    Row(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f).fillMaxHeight().clickable {
+                            if (storyIndex > 0) { selectedSocialStory = queue[storyIndex - 1]; scope.launch { runCatching { socialStoryLikes = api.storyReaction(queue[storyIndex - 1].id) } } }
+                        })
+                        Box(Modifier.weight(1f).fillMaxHeight().clickable {
+                            if (storyIndex < queue.lastIndex) { selectedSocialStory = queue[storyIndex + 1]; scope.launch { runCatching { socialStoryLikes = api.storyReaction(queue[storyIndex + 1].id) } } }
+                            else { selectedSocialStory = null; socialStoryQueue = emptyList() }
+                        })
+                    }
+                    if (story.caption.isNotBlank()) Text(story.caption, color = Color.White, fontSize = 16.sp, modifier = Modifier.align(Alignment.Center).padding(horizontal = 28.dp).background(Color(0x66000000), RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 14.dp))
+                    Row(Modifier.align(Alignment.BottomEnd).padding(horizontal = 22.dp, vertical = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        IconButton(onClick = {
+                            runCatching { val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, story.mediaUrl); storyContext.startActivity(Intent.createChooser(send, "Поделиться историей")) }
+                                .onFailure { error = it.message ?: "Не удалось поделиться историей" }
+                        }) { Icon(Icons.Default.Share, contentDescription = "Поделиться историей", tint = Color.White, modifier = Modifier.size(29.dp)) }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            IconButton(enabled = !socialInteractionBusy, onClick = {
+                                scope.launch { socialInteractionBusy = true; try { socialStoryLikes = api.toggleStoryLike(story.id) } catch (e: Exception) { error = e.message ?: "Не удалось поставить лайк" } finally { socialInteractionBusy = false } }
+                            }) { Icon(if (socialStoryLikes.likedByMe) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = "Нравится", tint = if (socialStoryLikes.likedByMe) Accent else Color.White, modifier = Modifier.size(30.dp)) }
+                            Text("\${socialStoryLikes.count}", color = Color.White, fontSize = 15.sp)
                         }
                     }
-                },
-                confirmButton = {
-                    if (story.userId != store.userId) TextButton(enabled = socialReplyDraft.isNotBlank() && !socialInteractionBusy, onClick = {
-                        scope.launch {
-                            socialInteractionBusy = true
-                            try {
-                                val chatId = api.createDirect(story.userId)
-                                val refreshed = api.chats()
-                                chats = refreshed
-                                val chat = refreshed.firstOrNull { it.id == chatId }
-                                    ?: ChatItem(chatId, "Пользователь", "direct", null, peerUserId = story.userId)
-                                if (refreshed.none { it.id == chatId }) chats = refreshed + chat
-                                openChat(chat)
-                                draft = "↩ Ответ на историю: " + story.caption.ifBlank { if (story.mediaType == "video") "видео" else "фото" } + "\n" + socialReplyDraft.trim()
-                                selectedSocialStory = null
-                                homeTab = "chats"
-                            } catch (e: Exception) { error = e.message ?: "Не удалось открыть личный чат" }
-                            finally { socialInteractionBusy = false }
-                        }
-                    }) { Text("Перейти в личку") }
-                },
-                dismissButton = { TextButton(onClick = { selectedSocialStory = null }) { Text("Закрыть") } }
-            )
-                        }
+                }
+            }
+        }
 
     // Full-screen Nexura viewer with swipe navigation through the current chat's media.
     if (mediaViewerUri != null) {
