@@ -2379,7 +2379,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 photos = socialPhotos,
                                 busy = socialBusy,
                                 onEdit = { settingsOpen = true },
-                                onOpenSettings = { homeTab = "settings" },
+                                onOpenSettings = { settingsOpen = true },
                                 onAddStory = { socialCaption = ""; storyPicker.launch(arrayOf("image/*", "video/*")) },
                                 onOpenStory = { item -> socialStoryQueue = socialStories; selectedSocialStory = item; storyMuted = true; scope.launch { runCatching { socialStoryLikes = api.storyReaction(item.id) } } },
                                 onAddPhoto = { socialCaption = ""; profilePhotoPublisher.launch(arrayOf("image/*")) },
@@ -4489,7 +4489,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         }
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                             Text(authorName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text("\${messageDateLabel(story.createdAt).lowercase(Locale("ru"))} в \${chatTimeLabel(story.createdAt)}", color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp)
+                            Text("${messageDateLabel(story.createdAt).lowercase(Locale("ru"))} в ${chatTimeLabel(story.createdAt)}", color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp)
                         }
                         IconButton(onClick = { storyMuted = !storyMuted }) { Icon(Icons.Default.VolumeOff, contentDescription = if (storyMuted) "Звук выключен" else "Звук включён", tint = Color.White) }
                         IconButton(onClick = { error = "Дополнительные действия с историей пока недоступны" }) { Icon(Icons.Default.MoreVert, contentDescription = "Меню истории", tint = Color.White) }
@@ -4504,7 +4504,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             IconButton(enabled = !socialInteractionBusy, onClick = {
                                 scope.launch { socialInteractionBusy = true; try { socialStoryLikes = api.toggleStoryLike(story.id) } catch (e: Exception) { error = e.message ?: "Не удалось поставить лайк" } finally { socialInteractionBusy = false } }
                             }) { Icon(if (socialStoryLikes.likedByMe) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = "Нравится", tint = if (socialStoryLikes.likedByMe) Accent else Color.White, modifier = Modifier.size(30.dp)) }
-                            Text("\${socialStoryLikes.count}", color = Color.White, fontSize = 15.sp)
+                            Text("${socialStoryLikes.count}", color = Color.White, fontSize = 15.sp)
                         }
                     }
                 }
@@ -5277,7 +5277,7 @@ private fun OwnProfileScreen(
         if (selectedSection == "posts") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Публикации", color = MainText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Text("\${photos.size}", color = SecondaryText, fontSize = 12.sp)
+                Text("${photos.size}", color = SecondaryText, fontSize = 12.sp)
                 IconButton(onClick = onAddPhoto, enabled = !busy) { Icon(Icons.Default.Add, "Добавить публикацию", tint = Accent) }
             }
             if (photos.isEmpty()) Text("Пока нет публикаций", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
