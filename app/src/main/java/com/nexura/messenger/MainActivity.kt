@@ -374,6 +374,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var selectedSocialStory by remember { mutableStateOf<SocialMediaItem?>(null) }
     var socialStoryQueue by remember { mutableStateOf(emptyList<SocialMediaItem>()) }
     var storyMuted by remember { mutableStateOf(true) }
+    var mediaViewerStoryNext by remember { mutableStateOf<SocialMediaItem?>(null) }
     var socialPhotoLikes by remember { mutableStateOf(SocialReactionState(0, false)) }
     var socialStoryLikes by remember { mutableStateOf(SocialReactionState(0, false)) }
     var socialPhotoComments by remember { mutableStateOf(emptyList<SocialPhotoComment>()) }
@@ -2379,9 +2380,11 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 bannerUrl = profileBannerUrl,
                                 stories = socialStories,
                                 photos = socialPhotos,
+                                archive = socialArchive,
                                 busy = socialBusy,
                                 onEdit = { settingsOpen = true },
                                 onOpenSettings = { settingsOpen = true },
+                                onOpenArchive = { scope.launch { socialBusy = true; try { socialArchive = api.myStoryArchive() } catch (e: Exception) { error = e.message ?: "Не удалось загрузить архив" } finally { socialBusy = false } } },
                                 onAddStory = { socialCaption = ""; storyPicker.launch(arrayOf("image/*", "video/*")) },
                                 onOpenStory = { item -> socialStoryQueue = socialStories; selectedSocialStory = item; storyMuted = true; scope.launch { runCatching { socialStoryLikes = api.storyReaction(item.id) } } },
                                 onAddPhoto = { socialCaption = ""; profilePhotoPublisher.launch(arrayOf("image/*")) },
@@ -4460,17 +4463,19 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
             val storyIndex = queue.indexOfFirst { it.id == story.id }.coerceAtLeast(0)
             var storyMenuExpanded by remember(story.id) { mutableStateOf(false) }
             var storyProgress by remember(story.id) { mutableStateOf(0f) }
-            LaunchedEffect(story.id) {
-                for (tick in 1..100) {
-                    storyProgress = tick / 100f
-                    kotlinx.coroutines.delay(50L)
-                }
-                if (storyIndex < queue.lastIndex) {
-                    selectedSocialStory = queue[storyIndex + 1]
-                    runCatching { socialStoryLikes = api.storyReaction(queue[storyIndex + 1].id) }
-                } else {
-                    selectedSocialStory = null
-                    socialStoryQueue = emptyList()
+            LaunchedEffect(story.id, story.mediaType) {
+                if (story.mediaType != "video") {
+                    for (tick in 1..100) {
+                        storyProgress = tick / 100f
+                        kotlinx.coroutines.delay(50L)
+                    }
+                    if (storyIndex < queue.lastIndex) {
+                        selectedSocialStory = queue[storyIndex + 1]
+                        runCatching { socialStoryLikes = api.storyReaction(queue[storyIndex + 1].id) }
+                    } else {
+                        selectedSocialStory = null
+                        socialStoryQueue = emptyList()
+                    }
                 }
             }
             val author = contactsUsers.firstOrNull { it.id == story.userId }
@@ -4482,7 +4487,9 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                     if (story.mediaType == "video") {
                         Box(Modifier.fillMaxSize().background(Color(0xFF171326)), contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.PlayArrow, contentDescription = "Воспроизвести видеоисторию", tint = Color.White, modifier = Modifier.size(72.dp).clickable {
-                                mediaViewerUri = Uri.parse(story.mediaUrl); mediaViewerType = "video"; mediaViewerMuted = storyMuted; selectedSocialStory = null
+                                mediaViewerUri = Uri.parse(story.mediaUrl); mediaViewerType = "video"; mediaViewerMuted = storyMuted
+                                mediaViewerStoryNext = queue.getOrNull(storyIndex + 1)
+                                selectedSocialStory = null
                             })
                         }
                     } else AsyncImage(model = story.mediaUrl, contentDescription = "История пользователя", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -4579,7 +4586,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                     }
                 )
             }, contentAlignment = Alignment.Center) {
-                if (mediaViewerType == "video") NexuraVideoPlayer(uri = mediaViewerUri!!, initialMuted = mediaViewerMuted, onClose = { mediaViewerUri = null; mediaViewerItems = emptyList() })
+                if (mediaViewerType == "video") NexuraVideoPlayer(uri = mediaViewerUri!!, initialMuted = mediaViewerMuted, onClose = { mediaViewerUri = null; mediaViewerItems = emptyList(); mediaViewerStoryNext = null }, onEnded = { val next = mediaViewerStoryNext; mediaViewerStoryNext = null; mediaViewerUri = null; if (next != null) { selectedSocialStory = next; scope.launch { runCatching { socialStoryLikes = api.storyReaction(next.id) } } } else { mediaViewerItems = emptyList() } })
                 else AsyncImage(model = mediaViewerUri, contentDescription = "Фото на весь экран", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 if (mediaViewerType != "video") {
                     Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = 16.dp, top = 30.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4698,7 +4705,7 @@ private fun isVideoCover(value: String): Boolean =
     value.substringBefore("?").lowercase().let { it.endsWith(".mp4") || it.endsWith(".webm") || it.endsWith(".mov") || it.endsWith(".m4v") }
 
 @Composable
-private fun NexuraVideoPlayer(uri: Uri, initialMuted: Boolean = false, onClose: () -> Unit) {
+private fun NexuraVideoPlayer(uri: Uri, initialMuted: Boolean = false, onClose: () -> Unit, onEnded: (() -> Unit)? = null) {
     val context = LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var playbackError by remember(uri) { mutableStateOf<String?>(null) }
@@ -4728,6 +4735,7 @@ private fun NexuraVideoPlayer(uri: Uri, initialMuted: Boolean = false, onClose: 
             override fun onPlaybackStateChanged(state: Int) {
                 duration = player.duration.coerceAtLeast(0L)
                 if (state == Player.STATE_READY) playbackError = null
+                if (state == Player.STATE_ENDED) onEnded?.invoke()
             }
         }
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -5280,9 +5288,11 @@ private fun OwnProfileScreen(
     bannerUrl: String,
     stories: List<SocialMediaItem>,
     photos: List<SocialMediaItem>,
+    archive: List<SocialMediaItem>,
     busy: Boolean,
     onEdit: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenArchive: () -> Unit,
     onAddStory: () -> Unit,
     onOpenStory: (SocialMediaItem) -> Unit,
     onAddPhoto: () -> Unit,
@@ -5322,7 +5332,7 @@ private fun OwnProfileScreen(
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 22.dp, bottom = 12.dp).clip(RoundedCornerShape(28.dp)).background(Surface1).border(1.dp, Surface2, RoundedCornerShape(28.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ProfileSectionTab(Modifier.weight(1f), "Публикации", selectedSection == "posts") { selectedSection = "posts" }
-            ProfileSectionTab(Modifier.weight(1f), "Архив публикаций", selectedSection == "archive") { selectedSection = "archive" }
+            ProfileSectionTab(Modifier.weight(1f), "Архив публикаций", selectedSection == "archive") { selectedSection = "archive"; onOpenArchive() }
         }
         if (selectedSection == "posts") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -5339,7 +5349,19 @@ private fun OwnProfileScreen(
                 Spacer(Modifier.height(7.dp))
             }
         } else {
-            Text("Архив публикаций пуст", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
+            if (archive.isEmpty()) Text(if (busy) "Загружаем архив…" else "Архив публикаций пуст", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
+            else archive.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    row.forEach { item ->
+                        Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Surface2).clickable { onOpenStory(item) }) {
+                            if (item.mediaType == "video") Icon(Icons.Default.PlayArrow, "Открыть видео из архива", tint = Color.White, modifier = Modifier.align(Alignment.Center).size(32.dp))
+                            else AsyncImage(model = item.mediaUrl, contentDescription = "Публикация из архива", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+                Spacer(Modifier.height(7.dp))
+            }
         }
         Spacer(Modifier.height(28.dp))
     }
