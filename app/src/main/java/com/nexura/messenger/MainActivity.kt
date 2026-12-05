@@ -4458,6 +4458,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
             val story = selectedSocialStory!!
             val queue = socialStoryQueue.ifEmpty { listOf(story) }
             val storyIndex = queue.indexOfFirst { it.id == story.id }.coerceAtLeast(0)
+            var storyMenuExpanded by remember(story.id) { mutableStateOf(false) }
             var storyProgress by remember(story.id) { mutableStateOf(0f) }
             LaunchedEffect(story.id) {
                 for (tick in 1..100) {
@@ -4513,7 +4514,34 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             Text("${messageDateLabel(story.createdAt).lowercase(Locale("ru"))} в ${chatTimeLabel(story.createdAt)}", color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp)
                         }
                         IconButton(onClick = { storyMuted = !storyMuted }) { Icon(if (storyMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, contentDescription = if (storyMuted) "Звук выключен" else "Звук включён", tint = Color.White) }
-                        IconButton(onClick = { error = "Дополнительные действия с историей пока недоступны" }) { Icon(Icons.Default.MoreVert, contentDescription = "Меню истории", tint = Color.White) }
+                        Box {
+                            IconButton(onClick = { storyMenuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Меню истории", tint = Color.White) }
+                            DropdownMenu(expanded = storyMenuExpanded, onDismissRequest = { storyMenuExpanded = false }) {
+                                DropdownMenuItem(text = { Text("Поделиться ссылкой") }, onClick = {
+                                    storyMenuExpanded = false
+                                    runCatching {
+                                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, story.mediaUrl)
+                                        storyContext.startActivity(Intent.createChooser(send, "Поделиться историей"))
+                                    }.onFailure { error = it.message ?: "Не удалось поделиться историей" }
+                                })
+                                if (story.userId == store.userId) {
+                                    DropdownMenuItem(text = { Text("Удалить историю", color = Danger) }, onClick = {
+                                        storyMenuExpanded = false
+                                        scope.launch {
+                                            socialInteractionBusy = true
+                                            try {
+                                                api.deleteSocialMedia(story, true)
+                                                socialStories = socialStories.filterNot { it.id == story.id }
+                                                socialStoryQueue = socialStoryQueue.filterNot { it.id == story.id }
+                                                selectedSocialStory = null
+                                            } catch (e: Exception) { error = e.message ?: "Не удалось удалить историю" }
+                                            finally { socialInteractionBusy = false }
+                                        }
+                                    })
+                                }
+                                DropdownMenuItem(text = { Text("Закрыть") }, onClick = { storyMenuExpanded = false })
+                            }
+                        }
                     }
                     if (story.caption.isNotBlank()) Text(story.caption, color = Color.White, fontSize = 16.sp, modifier = Modifier.align(Alignment.Center).padding(horizontal = 28.dp).background(Color(0x66000000), RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 14.dp))
                     Row(Modifier.align(Alignment.BottomEnd).padding(horizontal = 22.dp, vertical = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
