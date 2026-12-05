@@ -2072,8 +2072,8 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 Text("Изменить", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
-                        Box(Modifier.fillMaxWidth().height(94.dp).padding(top = 7.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
-                            Text("NEXURA", color = Accent, fontSize = 30.sp, fontWeight = FontWeight.Medium, letterSpacing = 5.5.sp)
+                        Box(Modifier.fillMaxWidth().height(76.dp).padding(top = 4.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
+                            Text("NEXURA", color = Accent, fontSize = 28.sp, fontWeight = FontWeight.Medium, letterSpacing = 5.2.sp)
                             Box(Modifier.align(Alignment.CenterEnd)) {
                                 IconButton(onClick = { homeMenuExpanded = true }) { Icon(Icons.Default.MoreVert, "Меню", tint = MainText, modifier = Modifier.size(25.dp)) }
                                 DropdownMenu(expanded = homeMenuExpanded, onDismissRequest = { homeMenuExpanded = false }, containerColor = Surface1) {
@@ -2111,12 +2111,18 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                     ) {
                                         Box(contentAlignment = Alignment.BottomEnd) {
                                             Box(
-                                                Modifier.size(62.dp).clip(CircleShape)
+                                                Modifier.size(68.dp).clip(CircleShape)
                                                     .background(Surface1)
-                                                    .border(2.dp, Accent, CircleShape),
+                                                    .border(2.5.dp, Accent, CircleShape),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Avatar(profileName.ifBlank { "Моя история" }, profileAvatar)
+                                                Box(
+                                                    Modifier.size(56.dp).clip(CircleShape)
+                                                        .background(Surface2),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Avatar(profileName.ifBlank { "Моя история" }, profileAvatar)
+                                                }
                                             }
                                             Box(
                                                 Modifier.size(23.dp).clip(CircleShape).background(Accent)
@@ -4204,6 +4210,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 }
                             }
                             var composerActionsExpanded by remember(chat.id) { mutableStateOf(false) }
+                            var composerEmojiExpanded by remember(chat.id) { mutableStateOf(false) }
                             Row(
                                 modifier = Modifier.fillMaxWidth()
                                     .padding(horizontal = 9.dp, vertical = 8.dp)
@@ -4214,10 +4221,26 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 IconButton(
-                                    onClick = { composerActionsExpanded = !composerActionsExpanded },
+                                    onClick = { composerEmojiExpanded = true },
                                     modifier = Modifier.size(40.dp)
                                 ) {
-                                    Icon(Icons.Default.EmojiEmotions, "Эмодзи и вложения", tint = Color(0xFF9BA8BC), modifier = Modifier.size(25.dp))
+                                    Icon(Icons.Default.EmojiEmotions, "Эмодзи", tint = Color(0xFF9BA8BC), modifier = Modifier.size(23.dp))
+                                }
+                                DropdownMenu(
+                                    expanded = composerEmojiExpanded,
+                                    onDismissRequest = { composerEmojiExpanded = false },
+                                    modifier = Modifier.background(Surface1)
+                                ) {
+                                    listOf("😀", "😂", "❤️", "👍", "🔥", "👋").forEach { emoji ->
+                                        DropdownMenuItem(
+                                            text = { Text(emoji, fontSize = 21.sp) },
+                                            onClick = {
+                                                draft += emoji
+                                                chatDrafts[chat.id] = draft
+                                                composerEmojiExpanded = false
+                                            }
+                                        )
+                                    }
                                 }
                                 OutlinedTextField(
                                     value = draft,
@@ -4225,11 +4248,11 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         draft = it
                                         chatDrafts[chat.id] = it
                                     },
-                                    modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 112.dp),
+                                    modifier = Modifier.weight(1f).heightIn(min = 42.dp, max = 96.dp),
                                     placeholder = { Text("Сообщение", fontSize = 15.sp, color = Color(0xFF9295A8)) },
                                     minLines = 1,
-                                    maxLines = 4,
-                                    shape = RoundedCornerShape(4.dp),
+                                    maxLines = 3,
+                                    shape = RoundedCornerShape(22.dp),
                                     textStyle = androidx.compose.ui.text.TextStyle(color = MainText, fontSize = 15.sp, lineHeight = 20.sp),
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedTextColor = MainText, unfocusedTextColor = MainText,
