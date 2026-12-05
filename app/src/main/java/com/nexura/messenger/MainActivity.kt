@@ -63,6 +63,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -3735,8 +3736,25 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                     modifier = Modifier.weight(1f).fillMaxWidth().background(chatWallpaperColor).then(if (chatWallpaperImage != null) Modifier.paint(rememberAsyncImagePainter(chatWallpaperImage), contentScale = ContentScale.Crop) else Modifier.nexuraWallpaperPattern(chatWallpaperId)),
                                     contentPadding = PaddingValues(bottom = 16.dp)
                                 ) {
-                                    items(visibleMessages, key = { it.id }, contentType = { it.messageType }) { msg ->
+                                    itemsIndexed(visibleMessages, key = { _, message -> message.id }, contentType = { _, message -> message.messageType }) { index, msg ->
                                     val mine = msg.senderId == store.userId
+                                    if (index == 0 || messageDateKey(visibleMessages[index - 1].createdAt) != messageDateKey(msg.createdAt)) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 9.dp),
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Text(
+                                                messageDateLabel(msg.createdAt),
+                                                color = Color(0xFFD8D1E4),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                                                    .background(Color(0xCC211A35))
+                                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
                                     val isRead = mine && chat.kind == "direct" && peerReadReceiptAt?.let { it >= msg.createdAt } == true
                                     var swipeDragOffset by remember(msg.id) { mutableStateOf(0f) }
                                     val swipeTranslation by animateFloatAsState(
@@ -5428,6 +5446,26 @@ private fun messageTimeLabel(value: String): String {
                 .withZone(java.time.ZoneId.systemDefault())
                 .format(instant)
         }.getOrElse { value.take(16).replace("T", " ") }
+    }
+}
+
+private fun messageDateKey(value: String): String {
+    val zone = java.time.ZoneId.systemDefault()
+    return runCatching { java.time.Instant.parse(value).atZone(zone).toLocalDate().toString() }
+        .getOrElse {
+            runCatching { java.time.OffsetDateTime.parse(value).atZoneSameInstant(zone).toLocalDate().toString() }
+                .getOrElse { value.take(10) }
+        }
+}
+
+private fun messageDateLabel(value: String): String {
+    val date = runCatching { java.time.LocalDate.parse(messageDateKey(value)) }.getOrNull()
+        ?: return messageDateKey(value)
+    val today = java.time.LocalDate.now(java.time.ZoneId.systemDefault())
+    return when (date) {
+        today -> "Сегодня"
+        today.minusDays(1) -> "Вчера"
+        else -> date.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru")))
     }
 }
 
