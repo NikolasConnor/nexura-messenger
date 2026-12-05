@@ -4470,6 +4470,15 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         }
                     } else AsyncImage(model = story.mediaUrl, contentDescription = "История пользователя", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent, Color.Transparent, Color(0x99000000)))))
+                    Row(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f).fillMaxHeight().clickable {
+                            if (storyIndex > 0) { selectedSocialStory = queue[storyIndex - 1]; scope.launch { runCatching { socialStoryLikes = api.storyReaction(queue[storyIndex - 1].id) } } }
+                        })
+                        Box(Modifier.weight(1f).fillMaxHeight().clickable {
+                            if (storyIndex < queue.lastIndex) { selectedSocialStory = queue[storyIndex + 1]; scope.launch { runCatching { socialStoryLikes = api.storyReaction(queue[storyIndex + 1].id) } } }
+                            else { selectedSocialStory = null; socialStoryQueue = emptyList() }
+                        })
+                    }
                     Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         queue.forEachIndexed { index, _ -> Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(4.dp)).background(if (index <= storyIndex) Color.White else Color.White.copy(alpha = 0.35f))) }
                     }
@@ -4484,15 +4493,6 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         }
                         IconButton(onClick = { storyMuted = !storyMuted }) { Icon(Icons.Default.VolumeOff, contentDescription = if (storyMuted) "Звук выключен" else "Звук включён", tint = Color.White) }
                         IconButton(onClick = { error = "Дополнительные действия с историей пока недоступны" }) { Icon(Icons.Default.MoreVert, contentDescription = "Меню истории", tint = Color.White) }
-                    }
-                    Row(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f).fillMaxHeight().clickable {
-                            if (storyIndex > 0) { selectedSocialStory = queue[storyIndex - 1]; scope.launch { runCatching { socialStoryLikes = api.storyReaction(queue[storyIndex - 1].id) } } }
-                        })
-                        Box(Modifier.weight(1f).fillMaxHeight().clickable {
-                            if (storyIndex < queue.lastIndex) { selectedSocialStory = queue[storyIndex + 1]; scope.launch { runCatching { socialStoryLikes = api.storyReaction(queue[storyIndex + 1].id) } } }
-                            else { selectedSocialStory = null; socialStoryQueue = emptyList() }
-                        })
                     }
                     if (story.caption.isNotBlank()) Text(story.caption, color = Color.White, fontSize = 16.sp, modifier = Modifier.align(Alignment.Center).padding(horizontal = 28.dp).background(Color(0x66000000), RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 14.dp))
                     Row(Modifier.align(Alignment.BottomEnd).padding(horizontal = 22.dp, vertical = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
