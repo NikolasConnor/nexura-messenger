@@ -310,6 +310,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var profileAvatar by remember { mutableStateOf("🙂") }
     var profileBio by remember { mutableStateOf("") }
     var profileAge by remember { mutableStateOf("") }
+    var profileEmail by remember { mutableStateOf("") }
     var profilePhotoUri by remember { mutableStateOf<Uri?>(null) }
     var profileBannerUrl by remember { mutableStateOf("") }
     var bannerPhotoUri by remember { mutableStateOf<Uri?>(null) }
@@ -2357,6 +2358,8 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 modifier = Modifier.weight(1f),
                                 name = profileName,
                                 username = profileUsername,
+                                email = profileEmail,
+                                age = profileAge,
                                 bio = profileBio,
                                 avatar = profileAvatar,
                                 bannerUrl = profileBannerUrl,
@@ -2364,8 +2367,9 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 photos = socialPhotos,
                                 busy = socialBusy,
                                 onEdit = { settingsOpen = true },
+                                onOpenSettings = { homeTab = "settings" },
                                 onAddStory = { socialCaption = ""; storyPicker.launch(arrayOf("image/*", "video/*")) },
-                                onOpenStory = { item -> mediaViewerUri = Uri.parse(item.mediaUrl); mediaViewerType = item.mediaType },
+                                onOpenStory = { item -> selectedSocialStory = item; scope.launch { runCatching { socialStoryLikes = api.storyReaction(item.id) } } },
                                 onAddPhoto = { socialCaption = ""; profilePhotoPublisher.launch(arrayOf("image/*")) },
                                 onOpenPhoto = { item -> mediaViewerUri = Uri.parse(item.mediaUrl); mediaViewerType = "image" }
                             )
@@ -5200,6 +5204,8 @@ private fun OwnProfileScreen(
     modifier: Modifier = Modifier,
     name: String,
     username: String,
+    email: String,
+    age: String,
     bio: String,
     avatar: String,
     bannerUrl: String,
@@ -5207,63 +5213,91 @@ private fun OwnProfileScreen(
     photos: List<SocialMediaItem>,
     busy: Boolean,
     onEdit: () -> Unit,
+    onOpenSettings: () -> Unit,
     onAddStory: () -> Unit,
     onOpenStory: (SocialMediaItem) -> Unit,
     onAddPhoto: () -> Unit,
     onOpenPhoto: (SocialMediaItem) -> Unit
 ) {
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).animateContentSize()) {
-        Box(Modifier.fillMaxWidth().height(204.dp).clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)).background(Surface2)) {
+    var selectedSection by remember { mutableStateOf("posts") }
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth().height(208.dp).clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)).background(Surface2)) {
             if (isVideoCover(bannerUrl)) MutedVideoBanner(bannerUrl, Modifier.fillMaxSize())
             else if (bannerUrl.isNotBlank()) AsyncImage(model = bannerUrl, contentDescription = "Обложка профиля", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Color(0x220B0914)))
-            TextButton(onClick = onEdit, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) { Text("Изменить профиль", color = Color.White) }
+            TextButton(onClick = onEdit, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) { Text("Изменить профиль", color = Color.White, fontSize = 14.sp) }
         }
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp).offset(y = (-42).dp), verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.size(94.dp).clip(CircleShape).border(4.dp, Surface1, CircleShape).background(Surface1), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).offset(y = (-42).dp)) {
+            Box(Modifier.size(96.dp).clip(CircleShape).border(4.dp, Surface1, CircleShape).background(Surface1), contentAlignment = Alignment.Center) {
                 if (avatar.startsWith("http")) AsyncImage(model = avatar, contentDescription = "Аватар профиля", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else Text(avatar.ifBlank { "🙂" }, fontSize = 38.sp)
             }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).offset(y = (-30).dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).offset(y = (-30).dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(name.ifBlank { "Ваш профиль" }, color = MainText, fontSize = 27.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.7).sp)
-            if (username.isNotBlank()) Text("@$username", color = Accent, fontSize = 13.sp)
-            if (bio.isNotBlank()) Text(bio, color = SecondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 9.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Истории", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, letterSpacing = (-0.3).sp, modifier = Modifier.weight(1f))
-                Text("${stories.size}", color = SecondaryText, fontSize = 12.sp)
-                IconButton(onClick = onAddStory, enabled = !busy) { Icon(Icons.Default.Add, "Добавить историю", tint = Accent) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 5.dp)) {
+                Icon(Icons.Default.Shield, contentDescription = "Статус аккаунта", tint = SecondaryText, modifier = Modifier.size(15.dp))
+                Text("В сети", color = SecondaryText, fontSize = 13.sp)
             }
-            if (stories.isEmpty()) Text("У вас пока нет историй", color = SecondaryText, fontSize = 12.sp)
-            else LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                items(stories, key = { it.id }) { item ->
-                    Box(Modifier.size(92.dp).clip(RoundedCornerShape(15.dp)).background(Surface2).clickable { onOpenStory(item) }) {
-                        if (item.mediaType == "video") {
-                            Box(Modifier.fillMaxSize().background(Surface2), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.PlayArrow, "Видеоистория", tint = Color.White, modifier = Modifier.size(30.dp))
-                            }
-                        } else AsyncImage(model = item.mediaUrl, contentDescription = "Ваша история", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
-                }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).offset(y = (-12).dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            ProfileActionButton(Modifier.weight(1f), "Выбрать фото", Icons.Default.AddAPhoto, !busy, onAddPhoto)
+            ProfileActionButton(Modifier.weight(1f), "Изменить", Icons.Default.Edit, true, onEdit)
+            ProfileActionButton(Modifier.weight(1f), "Настройки", Icons.Default.Settings, true, onOpenSettings)
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp).padding(top = 28.dp)) {
+            ProfileDetailValue(email.ifBlank { "Почта не указана" }, "Почта")
+            ProfileDetailValue(bio.ifBlank { "О себе не заполнено" }, "О себе")
+            ProfileDetailValue(if (username.isBlank()) "Не указано" else "@$username", "Имя пользователя")
+            ProfileDetailValue(age.takeIf { it.isNotBlank() }?.let { "$it лет" } ?: "Не указано", "Возраст")
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 22.dp, bottom = 12.dp).clip(RoundedCornerShape(28.dp)).background(Surface1).border(1.dp, Surface2, RoundedCornerShape(28.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ProfileSectionTab(Modifier.weight(1f), "Публикации", selectedSection == "posts") { selectedSection = "posts" }
+            ProfileSectionTab(Modifier.weight(1f), "Архив публикаций", selectedSection == "archive") { selectedSection = "archive" }
+        }
+        if (selectedSection == "posts") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Публикации", color = MainText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("\${photos.size}", color = SecondaryText, fontSize = 12.sp)
+                IconButton(onClick = onAddPhoto, enabled = !busy) { Icon(Icons.Default.Add, "Добавить публикацию", tint = Accent) }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Фотографии", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, letterSpacing = (-0.3).sp, modifier = Modifier.weight(1f))
-                Text("${photos.size}", color = SecondaryText, fontSize = 12.sp)
-                IconButton(onClick = onAddPhoto, enabled = !busy) { Icon(Icons.Default.Add, "Добавить фотографию", tint = Accent) }
-            }
-            if (photos.isEmpty()) Text("Здесь будут ваши фотографии. Нажмите +, чтобы добавить первую.", color = SecondaryText, fontSize = 12.sp)
+            if (photos.isEmpty()) Text("Пока нет публикаций", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
             else photos.chunked(3).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    row.forEach { photo -> AsyncImage(model = photo.mediaUrl, contentDescription = "Фотография профиля", modifier = Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).clickable { onOpenPhoto(photo) }, contentScale = ContentScale.Crop) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    row.forEach { photo -> AsyncImage(model = photo.mediaUrl, contentDescription = "Публикация профиля", modifier = Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).clickable { onOpenPhoto(photo) }, contentScale = ContentScale.Crop) }
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
                 Spacer(Modifier.height(7.dp))
             }
-            Spacer(Modifier.height(24.dp))
+        } else {
+            Text("Архив публикаций пуст", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
         }
+        Spacer(Modifier.height(28.dp))
     }
 }
 
+@Composable
+private fun ProfileActionButton(modifier: Modifier, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, onClick: () -> Unit) {
+    Column(modifier.height(76.dp).clip(RoundedCornerShape(18.dp)).background(Surface1).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 4.dp, vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(icon, contentDescription = null, tint = MainText, modifier = Modifier.size(23.dp))
+        Text(label, color = MainText, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 5.dp))
+    }
+}
+
+@Composable
+private fun ProfileDetailValue(value: String, label: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 11.dp)) {
+        Text(value, color = MainText, fontSize = 16.sp, maxLines = 2)
+        Text(label, color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+@Composable
+private fun ProfileSectionTab(modifier: Modifier, label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(modifier.clip(RoundedCornerShape(24.dp)).background(if (selected) Accent else Color.Transparent).clickable(onClick = onClick).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Text(label, color = if (selected) Color.White else MainText, fontSize = 12.sp, maxLines = 1)
+    }
+}
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PeopleDirectoryScreen(
