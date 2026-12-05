@@ -63,6 +63,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,9 +73,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
@@ -86,6 +92,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
@@ -99,6 +106,11 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -129,6 +141,7 @@ import com.nexura.messenger.media.AudioTranscriber
 import coil.compose.AsyncImage
 import coil.compose.rememberAsyncImagePainter
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -266,6 +279,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     val chatDrafts = remember { mutableStateMapOf<String, String>() }
     val chatPreviews = remember { mutableStateMapOf<String, String>() }
     var showChatFilter by remember { mutableStateOf(false) }
+    var homeMenuExpanded by remember { mutableStateOf(false) }
     var openMessageMenu by remember { mutableStateOf<String?>(null) }
     var reactionPickerFor by remember { mutableStateOf<String?>(null) }
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -282,6 +296,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var pendingDownloadFile by remember { mutableStateOf<File?>(null) }
     var mediaViewerUri by remember { mutableStateOf<Uri?>(null) }
     var mediaViewerType by remember { mutableStateOf("image") }
+    var mediaViewerMuted by remember { mutableStateOf(false) }
     var mediaViewerItems by remember { mutableStateOf(emptyList<MessageItem>()) }
     var mediaViewerIndex by remember { mutableIntStateOf(0) }
     var chatGallery by remember { mutableStateOf<List<MessageItem>?>(null) }
@@ -303,6 +318,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var profileAvatar by remember { mutableStateOf("🙂") }
     var profileBio by remember { mutableStateOf("") }
     var profileAge by remember { mutableStateOf("") }
+    var profileEmail by remember { mutableStateOf("") }
     var profilePhotoUri by remember { mutableStateOf<Uri?>(null) }
     var profileBannerUrl by remember { mutableStateOf("") }
     var bannerPhotoUri by remember { mutableStateOf<Uri?>(null) }
@@ -356,6 +372,9 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var socialCaption by remember { mutableStateOf("") }
     var selectedSocialPhoto by remember { mutableStateOf<SocialMediaItem?>(null) }
     var selectedSocialStory by remember { mutableStateOf<SocialMediaItem?>(null) }
+    var socialStoryQueue by remember { mutableStateOf(emptyList<SocialMediaItem>()) }
+    var storyMuted by remember { mutableStateOf(true) }
+    var mediaViewerStoryNext by remember { mutableStateOf<SocialMediaItem?>(null) }
     var socialPhotoLikes by remember { mutableStateOf(SocialReactionState(0, false)) }
     var socialStoryLikes by remember { mutableStateOf(SocialReactionState(0, false)) }
     var socialPhotoComments by remember { mutableStateOf(emptyList<SocialPhotoComment>()) }
@@ -395,6 +414,17 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var trustCandidate by remember { mutableStateOf<E2eeRemoteDevice?>(null) }
     var trustPeerId by remember { mutableStateOf<String?>(null) }
     var groupTrustQueue by remember { mutableStateOf(emptyList<Pair<String, E2eeRemoteDevice>>()) }
+    LaunchedEffect(signedIn, homeTab) {
+        if (signedIn && homeTab == "chats") {
+            runCatching { api.activeStories() }.onSuccess { socialStories = it }
+            runCatching { api.listUsers("", 0, 50) }.onSuccess { page ->
+                contactsUsers = page
+                contactsOffset = page.size
+                contactsHasMore = page.size == 50
+            }
+        }
+    }
+
     LaunchedEffect(viewedProfile?.id) {
         val profileId = viewedProfile?.id ?: run { viewedProfilePhotos = emptyList(); return@LaunchedEffect }
         try { viewedProfilePhotos = api.profilePhotos(profileId) }
@@ -1145,6 +1175,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
 
                 val ownProfile = api.myProfile() // Create a profile row for accounts that have not opened settings yet.
                 profileName = ownProfile.displayName
+                profileEmail = runCatching { api.currentUserEmail() }.getOrDefault("")
                 profileUsername = ownProfile.username
                 usernameDraft = ownProfile.username
                 usernameSetupRequired = ownProfile.username.isBlank()
@@ -1627,7 +1658,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 Card(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp).animateContentSize(), colors = CardDefaults.cardColors(containerColor = Surface1), shape = RoundedCornerShape(18.dp)) {
                                     Column(Modifier.padding(12.dp)) {
                                         Text("Обложка профиля", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                        Box(Modifier.fillMaxWidth().padding(top = 9.dp).height(126.dp).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(Accent, Accent2, Surface2))).clickable { bannerPicker.launch("*/*") }, contentAlignment = Alignment.Center) {
+                                        Box(Modifier.fillMaxWidth().padding(top = 9.dp).height(126.dp).clip(RoundedCornerShape(15.dp)).background(Surface2).border(1.dp, Accent.copy(alpha = 0.22f), RoundedCornerShape(15.dp)).clickable { bannerPicker.launch("*/*") }, contentAlignment = Alignment.Center) {
                                             val bannerModel: Any? = bannerPhotoUri ?: profileBannerUrl.takeIf { it.isNotBlank() }
                                             when {
                                                 bannerPhotoUri != null && context.contentResolver.getType(bannerPhotoUri!!)?.startsWith("video/") == true -> MutedVideoBanner(bannerPhotoUri.toString(), Modifier.fillMaxSize())
@@ -1989,7 +2020,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         finally { socialBusy = false }
                                     }
                                 },
-                                onProfile = { settingsOpen = false; homeTab = "profile"; scope.launch { try { val p = api.myProfile(); profileName = p.displayName; profileUsername = p.username; usernameDraft = p.username; profileAvatar = p.avatar.ifBlank { "🙂" }; profileBio = p.bio; profileBannerUrl = p.bannerUrl; socialPhotos = api.profilePhotos(store.userId.orEmpty()); socialStories = api.activeStories().filter { it.userId == store.userId } } catch (e: Exception) { error = e.message ?: "Не удалось загрузить профиль" } } }
+                                onProfile = { settingsOpen = false; homeTab = "profile"; scope.launch { try { val p = api.myProfile(); profileName = p.displayName; profileEmail = api.currentUserEmail(); profileUsername = p.username; usernameDraft = p.username; profileAvatar = p.avatar.ifBlank { "🙂" }; profileBio = p.bio; profileAge = p.age?.toString().orEmpty(); profileBannerUrl = p.bannerUrl; socialPhotos = api.profilePhotos(store.userId.orEmpty()); socialStories = api.activeStories().filter { it.userId == store.userId } } catch (e: Exception) { error = e.message ?: "Не удалось загрузить профиль" } } }
                             )
                         }
                     }
@@ -2055,42 +2086,136 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 Text("Изменить", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
-                        Row(Modifier.fillMaxWidth().padding(top = if (lowDataMode) 10.dp else 18.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Accent, Accent2))), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.ChatBubbleOutline, null, tint = Color.White, modifier = Modifier.size(23.dp))
-                                }
-                                Column(Modifier.padding(start = 11.dp)) {
-                                    Text("Nexura", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = MainText, letterSpacing = (-0.6).sp)
-                                    Text(if (homeTab == "social") "Истории и публикации" else if (homeTab == "search") "Найди новых людей" else if (homeTab == "contacts") "Каталог пользователей" else if (homeTab == "profile") "Ваш профиль" else "Ваши разговоры", color = SecondaryText, fontSize = 12.sp)
-                                }
-                            }
-                            Surface(shape = CircleShape, color = Surface1) {
-                                IconButton(onClick = { createGroupOpen = true; groupTitle = ""; groupSearch = ""; groupUsers = emptyList(); selectedGroupUsers = emptySet(); error = "" }) {
-                                    Icon(Icons.Default.GroupAdd, "Создать группу", tint = MainText)
-                                }
-                            }
-                            Spacer(Modifier.width(7.dp))
-                            Surface(shape = CircleShape, color = Surface1) {
-                                IconButton(onClick = { settingsOpen = true; error = ""; notice = ""; scope.launch { try { val p = api.myProfile(); profileName = p.displayName; profileUsername = p.username; usernameDraft = p.username; profileAvatar = p.avatar.ifBlank { "🙂" }; profileBio = p.bio; profileAge = p.age?.toString().orEmpty(); profileBannerUrl = p.bannerUrl; bannerPhotoUri = null; val privacy = api.privacySettings(); showOnlineStatus = privacy.showOnlineStatus; readReceiptsEnabled = privacy.readReceiptsEnabled; blockedUsers = api.blockedUsers(); ownE2eeDevices = api.ownE2eeDevices() } catch (e: Exception) { error = e.message ?: "Не удалось загрузить настройки" } } }) {
-                                    Icon(Icons.Default.Settings, "Профиль и настройки", tint = SecondaryText)
+                        Box(Modifier.fillMaxWidth().height(76.dp).padding(top = 4.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
+                            Text("NEXURA", color = Accent, fontSize = 28.sp, fontWeight = FontWeight.Medium, letterSpacing = 5.2.sp)
+                            Box(Modifier.align(Alignment.CenterEnd)) {
+                                IconButton(onClick = { homeMenuExpanded = true }) { Icon(Icons.Default.MoreVert, "Меню", tint = MainText, modifier = Modifier.size(25.dp)) }
+                                DropdownMenu(expanded = homeMenuExpanded, onDismissRequest = { homeMenuExpanded = false }, containerColor = Surface1) {
+                                    DropdownMenuItem(text = { Text("Настройки") }, leadingIcon = { Icon(Icons.Default.Settings, null) }, onClick = {
+                                        homeMenuExpanded = false; settingsOpen = true; error = ""; notice = ""
+                                        scope.launch {
+                                            try {
+                                                val p = api.myProfile()
+                                                profileName = p.displayName; profileUsername = p.username; usernameDraft = p.username
+                                                profileAvatar = p.avatar.ifBlank { "🙂" }; profileBio = p.bio; profileAge = p.age?.toString().orEmpty()
+                                                profileBannerUrl = p.bannerUrl; bannerPhotoUri = null
+                                                val privacy = api.privacySettings()
+                                                showOnlineStatus = privacy.showOnlineStatus; readReceiptsEnabled = privacy.readReceiptsEnabled
+                                                blockedUsers = api.blockedUsers(); ownE2eeDevices = api.ownE2eeDevices()
+                                            } catch (e: Exception) { error = e.message ?: "Не удалось загрузить настройки" }
+                                        }
+                                    })
+                                    DropdownMenuItem(text = { Text("Создать группу") }, leadingIcon = { Icon(Icons.Default.GroupAdd, null) }, onClick = {
+                                        homeMenuExpanded = false; createGroupOpen = true; groupTitle = ""; groupSearch = ""
+                                        groupUsers = emptyList(); selectedGroupUsers = emptySet(); error = ""
+                                    })
                                 }
                             }
                         }
                         if (homeTab == "chats") {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                contentPadding = PaddingValues(horizontal = 2.dp)
+                            ) {
+                                item {
+                                    Column(
+                                        Modifier.width(72.dp).clickable { storyPicker.launch(arrayOf("image/*", "video/*")) },
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(contentAlignment = Alignment.BottomEnd) {
+                                            Box(
+                                                Modifier.size(68.dp).clip(CircleShape)
+                                                    .background(Surface1)
+                                                    .border(2.5.dp, Accent, CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Box(
+                                                    Modifier.size(56.dp).clip(CircleShape)
+                                                        .background(Surface2),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Avatar(profileName.ifBlank { "Моя история" }, profileAvatar)
+                                                }
+                                            }
+                                            Box(
+                                                Modifier.size(23.dp).clip(CircleShape).background(Accent)
+                                                    .border(2.dp, Bg, CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) { Icon(Icons.Default.Add, null, tint = Bg, modifier = Modifier.size(16.dp)) }
+                                        }
+                                        Text("Моя история", color = MainText, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+                                    }
+                                }
+                                items(
+                                    socialStories.filter { it.userId != store.userId }
+                                        .groupBy { it.userId }.values.toList(),
+                                    key = { it.first().userId }
+                                ) { ownerStories ->
+                                    val orderedStories = ownerStories.sortedByDescending { it.createdAt }
+                                    val story = orderedStories.first()
+                                    val storyOwner = contactsUsers.firstOrNull { it.id == story.userId }
+                                    val segmentCount = orderedStories.size
+                                    Column(
+                                        Modifier.width(72.dp).clickable {
+                                            socialStoryQueue = orderedStories
+                                             selectedSocialStory = story
+                                             storyMuted = true
+                                             scope.launch { runCatching { socialStoryLikes = api.storyReaction(story.id) } }
+                                        },
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
+                                            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                                                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx())
+                                                val gap = if (segmentCount > 1) 7f else 0f
+                                                val segmentSweep = 360f / segmentCount - gap
+                                                repeat(segmentCount) { index ->
+                                                    drawArc(
+                                                        color = Accent,
+                                                        startAngle = -90f + index * (360f / segmentCount) + gap / 2f,
+                                                        sweepAngle = segmentSweep,
+                                                        useCenter = false,
+                                                        style = stroke
+                                                    )
+                                                }
+                                            }
+                                            Box(
+                                                Modifier.size(56.dp).clip(CircleShape)
+                                                    .background(Surface1)
+                                                    .border(1.dp, Surface2, CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (storyOwner != null) Avatar(storyOwner.displayName, storyOwner.avatar)
+                                                else AsyncImage(
+                                                    model = story.mediaUrl,
+                                                    contentDescription = "Открыть историю",
+                                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                                    contentScale = ContentScale.Crop
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            storyOwner?.displayName ?: story.caption.ifBlank { "История" },
+                                            color = MainText, fontSize = 10.sp, maxLines = 1,
+                                            modifier = Modifier.padding(top = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
                             OutlinedTextField(
                                 value = chatFilter,
                                 onValueChange = { chatFilter = it },
-                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp).heightIn(min = 54.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp).heightIn(min = 52.dp),
                                 singleLine = true,
-                                placeholder = { Text("Поиск по чатам", fontSize = 14.sp) },
+                                placeholder = { Text("Поиск чатов", fontSize = 14.sp) },
                                 leadingIcon = { Icon(Icons.Default.Search, null, tint = SecondaryText) },
                                 trailingIcon = {
                                     if (chatFilter.isNotBlank()) IconButton(onClick = { chatFilter = "" }) {
                                         Text("×", color = SecondaryText, fontSize = 22.sp)
                                     }
                                 },
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(28.dp),
                                 colors = authFieldColors()
                             )
                         }
@@ -2104,7 +2229,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(
                                             Modifier.size(44.dp).clip(RoundedCornerShape(15.dp))
-                                                .background(Brush.linearGradient(listOf(Accent, Accent2))),
+                                                .background(Surface1).border(1.dp, Surface2, RoundedCornerShape(15.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(Icons.Default.GroupAdd, null, tint = Color.White, modifier = Modifier.size(22.dp))
@@ -2248,15 +2373,20 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 modifier = Modifier.weight(1f),
                                 name = profileName,
                                 username = profileUsername,
+                                email = profileEmail,
+                                age = profileAge,
                                 bio = profileBio,
                                 avatar = profileAvatar,
                                 bannerUrl = profileBannerUrl,
                                 stories = socialStories,
                                 photos = socialPhotos,
+                                archive = socialArchive,
                                 busy = socialBusy,
                                 onEdit = { settingsOpen = true },
+                                onOpenSettings = { settingsOpen = true },
+                                onOpenArchive = { scope.launch { socialBusy = true; try { socialArchive = api.myStoryArchive() } catch (e: Exception) { error = e.message ?: "Не удалось загрузить архив" } finally { socialBusy = false } } },
                                 onAddStory = { socialCaption = ""; storyPicker.launch(arrayOf("image/*", "video/*")) },
-                                onOpenStory = { item -> mediaViewerUri = Uri.parse(item.mediaUrl); mediaViewerType = item.mediaType },
+                                onOpenStory = { item -> socialStoryQueue = socialStories; selectedSocialStory = item; storyMuted = true; scope.launch { runCatching { socialStoryLikes = api.storyReaction(item.id) } } },
                                 onAddPhoto = { socialCaption = ""; profilePhotoPublisher.launch(arrayOf("image/*")) },
                                 onOpenPhoto = { item -> mediaViewerUri = Uri.parse(item.mediaUrl); mediaViewerType = "image" }
                             )
@@ -2464,23 +2594,17 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         }
                         }
                         if (homeTab == "chats") {
-                        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Сообщения", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.35).sp)
-                                Text("Ваши личные и групповые чаты", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                        Spacer(Modifier.height(4.dp))
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            listOf("all" to "Все", "unread" to "Непрочитанные", "favorites" to "Избранное").forEach { (key, label) ->
+                                val active = chatListFilter == key
+                                Box(Modifier.clip(RoundedCornerShape(13.dp)).background(if (active) Surface2 else Color.Transparent)
+                                    .border(1.dp, if (active) Surface2 else SecondaryText.copy(alpha = 0.72f), RoundedCornerShape(13.dp))
+                                    .clickable { chatListFilter = key }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                    Text(label, color = if (active) MainText else SecondaryText, fontSize = 14.sp,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                                }
                             }
-                            Surface(shape = RoundedCornerShape(12.dp), color = Surface1) {
-                                Text("${visibleChats.size}", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
-                            }
-                        }
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(end = 4.dp)
-                        ) {
-                            item { FilterChip(selected = chatListFilter == "all", onClick = { chatListFilter = "all" }, label = { Text("Все чаты") }) }
-                            item { FilterChip(selected = chatListFilter == "unread", onClick = { chatListFilter = "unread" }, label = { Text("Непрочитанные") }) }
-                            item { FilterChip(selected = chatListFilter == "favorites", onClick = { chatListFilter = "favorites" }, label = { Text("Избранные чаты") }) }
                         }
                         if (error.isNotBlank()) Text(error, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
                         if (visibleChats.isEmpty()) {
@@ -2490,7 +2614,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         Icon(Icons.Default.ChatBubbleOutline, null, tint = Accent, modifier = Modifier.size(34.dp))
                                     }
                                     Text(if (busy) "Загружаем чаты…" else if (chatFilter.isNotBlank()) "Ничего не найдено" else "Здесь пока тихо", color = MainText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
-                                    Text(if (chatFilter.isNotBlank()) "Попробуйте изменить запрос" else "Найдите человека через вкладку «Поиск» и начните разговор", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                                    Text(if (chatFilter.isNotBlank()) "Попробуйте изменить запрос" else "Откройте вкладку «Пользователи», чтобы найти собеседника", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                                     if (chatFilter.isBlank() && !busy) {
                                         TextButton(onClick = { homeTab = "search" }) { Text("Найти собеседника") }
                                     }
@@ -2500,11 +2624,10 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
                                 items(visibleChats, key = { it.id }) { chat ->
                                     Row(
-                                        Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                                            .clip(RoundedCornerShape(19.dp))
-                                            .background(Surface1)
+                                        Modifier.fillMaxWidth().padding(vertical = 1.dp)
+                                            .clip(RoundedCornerShape(12.dp))
                                             .clickable { openChat(chat) }
-                                            .padding(start = 12.dp, end = 7.dp, top = 11.dp, bottom = 11.dp),
+                                            .padding(start = 2.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         ChatListAvatar(chat.title, chat.avatar, chat.kind == "group", chat.unreadCount > 0)
@@ -2516,8 +2639,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                 }
                                             }
                                             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(if (chat.kind == "group") Icons.Default.GroupAdd else Icons.Default.ChatBubbleOutline, null, tint = SecondaryText, modifier = Modifier.size(13.dp))
-                                                Text(chatPreviews[chat.id] ?: if (chat.title == "⭐ Избранное") "Личные заметки и сохранённые сообщения" else if (chat.kind == "group") "Групповой чат" else "Начните общение", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp).weight(1f), maxLines = 1)
+                                                Text(chatPreviews[chat.id] ?: if (chat.title == "⭐ Избранное") "Личные заметки и сохранённые сообщения" else if (chat.kind == "group") "Групповой чат" else "Начните общение", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
                                                 if (chat.unreadCount > 0) {
                                                     Box(Modifier.clip(CircleShape).background(Accent).defaultMinSize(minWidth = 22.dp).padding(horizontal = 7.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
                                                         Text(chat.unreadCount.coerceAtMost(99).toString(), color = Bg, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -2536,6 +2658,13 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                 tint = if (favoriteChatIds.contains(chat.id)) Accent else SecondaryText
                                             )
                                         }
+                                    }
+                                    if (chat.id != visibleChats.lastOrNull()?.id) {
+                                        Divider(
+                                            color = Surface2.copy(alpha = 0.62f),
+                                            thickness = 1.dp,
+                                            modifier = Modifier.padding(start = 66.dp, end = 12.dp)
+                                        )
                                     }
                                 }
                             }
@@ -2566,7 +2695,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 settingsOpen = false; homeTab = "profile"
                                 error = ""; notice = ""
                                 scope.launch {
-                                    try { val p = api.myProfile(); profileName = p.displayName; profileUsername = p.username; usernameDraft = p.username; profileAvatar = p.avatar.ifBlank { "🙂" }; profileBio = p.bio; profileBannerUrl = p.bannerUrl; socialPhotos = api.profilePhotos(store.userId.orEmpty()); socialStories = api.activeStories().filter { it.userId == store.userId } }
+                                    try { val p = api.myProfile(); profileName = p.displayName; profileEmail = api.currentUserEmail(); profileUsername = p.username; usernameDraft = p.username; profileAvatar = p.avatar.ifBlank { "🙂" }; profileBio = p.bio; profileAge = p.age?.toString().orEmpty(); profileBannerUrl = p.bannerUrl; socialPhotos = api.profilePhotos(store.userId.orEmpty()); socialStories = api.activeStories().filter { it.userId == store.userId } }
                                     catch (e: Exception) { error = e.message ?: "Не удалось загрузить профиль" }
                                 }
                             }
@@ -3266,7 +3395,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                     ) {
                         Column(Modifier.fillMaxSize()) {
                         Row(
-                            Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Surface1, Color(0xFF21143B)))).padding(horizontal = 6.dp, vertical = 8.dp),
+                            Modifier.fillMaxWidth().background(Surface1).border(1.dp, Surface2.copy(alpha = 0.72f)).padding(horizontal = 10.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(onClick = { selected = null; peerReadReceiptAt = null; messages = emptyList(); replyTarget = null; loadChats() }) {
@@ -3308,7 +3437,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                     }
                                 }
                             }) {
-                                Text(chat.title + if (currentChatMuted) "  🔕" else "", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
+                                Text(chat.title + if (currentChatMuted) "  · без звука" else "", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
                                 val presence = chatPresence?.takeIf { it.isVisible }
                                 Text(
                                     when {
@@ -3532,8 +3661,26 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             else messages.filter { it.content.contains(chatSearchQuery.trim(), ignoreCase = true) }
                         }
                         if (messages.isEmpty()) {
-                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Text(if (busy) "Загружаем сообщения…" else "Напишите первое сообщение 👋", color = SecondaryText, fontSize = 13.sp)
+                            Box(
+                                Modifier.weight(1f).fillMaxWidth()
+                                    .background(chatWallpaperColor)
+                                    .then(if (chatWallpaperImage != null) Modifier.paint(rememberAsyncImagePainter(chatWallpaperImage), contentScale = ContentScale.Crop) else Modifier.nexuraWallpaperPattern(chatWallpaperId)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    Modifier.padding(horizontal = 28.dp)
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(Surface2.copy(alpha = 0.78f))
+                                        .border(1.dp, Accent.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                                        .padding(horizontal = 30.dp, vertical = 28.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text("Здесь пусто", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                                    Spacer(Modifier.height(34.dp))
+                                    Text("Напишите сообщение", color = MainText, fontSize = 17.sp, textAlign = TextAlign.Center)
+                                    Spacer(Modifier.height(18.dp))
+                                    Text("👋", fontSize = 28.sp)
+                                }
                             }
                         } else {
                             if (visibleMessages.isEmpty()) {
@@ -3607,11 +3754,28 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 }
                                 LazyColumn(
                                     state = messageListState,
-                                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).clip(RoundedCornerShape(16.dp)).background(chatWallpaperColor).then(if (chatWallpaperImage != null) Modifier.paint(rememberAsyncImagePainter(chatWallpaperImage), contentScale = ContentScale.Crop) else Modifier.nexuraWallpaperPattern(chatWallpaperId)),
+                                    modifier = Modifier.weight(1f).fillMaxWidth().background(chatWallpaperColor).then(if (chatWallpaperImage != null) Modifier.paint(rememberAsyncImagePainter(chatWallpaperImage), contentScale = ContentScale.Crop) else Modifier.nexuraWallpaperPattern(chatWallpaperId)),
                                     contentPadding = PaddingValues(bottom = 16.dp)
                                 ) {
-                                    items(visibleMessages, key = { it.id }, contentType = { it.messageType }) { msg ->
+                                    itemsIndexed(visibleMessages, key = { _, message -> message.id }, contentType = { _, message -> message.messageType }) { index, msg ->
                                     val mine = msg.senderId == store.userId
+                                    if (index == 0 || messageDateKey(visibleMessages[index - 1].createdAt) != messageDateKey(msg.createdAt)) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 9.dp),
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Text(
+                                                messageDateLabel(msg.createdAt),
+                                                color = Color(0xFFD8D1E4),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                                                    .background(Color(0xCC211A35))
+                                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
                                     val isRead = mine && chat.kind == "direct" && peerReadReceiptAt?.let { it >= msg.createdAt } == true
                                     var swipeDragOffset by remember(msg.id) { mutableStateOf(0f) }
                                     val swipeTranslation by animateFloatAsState(
@@ -3620,7 +3784,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         label = "message-swipe-reply"
                                     )
                                     Row(
-                                        Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                                        Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 3.dp)
                                             .pointerInput(msg.id) {
                                                 var horizontalDrag = 0f
                                                 detectHorizontalDragGestures(
@@ -3645,7 +3809,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                             },
                                         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                                     ) {
-                                        Column(Modifier.widthIn(max = 320.dp).graphicsLayer { translationX = swipeTranslation }) {
+                                        Column(Modifier.widthIn(max = 330.dp).graphicsLayer { translationX = swipeTranslation }) {
                                         Column(
                                             Modifier.clip(RoundedCornerShape(
                                                 topStart = 20.dp, topEnd = 20.dp,
@@ -3657,7 +3821,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                     onClick = { reactionPickerFor = null; openMessageMenu = null },
                                                     onLongClick = { openMessageMenu = null; reactionPickerFor = msg.id }
                                                 )
-                                                .padding(horizontal = 15.dp, vertical = 12.dp)
+                                                .padding(horizontal = 12.dp, vertical = 9.dp)
                                         ) {
                                             if (msg.encrypted) {
                                                 Text("🔒 Зашифровано E2EE", color = Success, fontSize = 10.sp, modifier = Modifier.padding(bottom = 4.dp))
@@ -3754,7 +3918,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                     AsyncImage(
                                                         model = mediaUri,
                                                         contentDescription = "Фото",
-                                                        modifier = Modifier.width(230.dp).heightIn(max = 250.dp).clip(RoundedCornerShape(12.dp))
+                                                        modifier = Modifier.fillMaxWidth().heightIn(min = 170.dp, max = 320.dp).clip(RoundedCornerShape(12.dp))
                                                             .clickable { mediaViewerUri = mediaUri; mediaViewerType = "image"; mediaViewerItems = messages.filter { it.messageType == "media" && it.encrypted && (it.mediaKind == "image" || it.mediaKind == "video") }; mediaViewerIndex = mediaViewerItems.indexOfFirst { it.id == msg.id }.coerceAtLeast(0) },
                                                         contentScale = ContentScale.Crop
                                                     )
@@ -3763,7 +3927,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                     }
                                                 }
                                             } else if (msg.messageType == "image") {
-                                                AsyncImage(model = msg.content, contentDescription = "Изображение", modifier = Modifier.width(230.dp).heightIn(max = 250.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                                                AsyncImage(model = msg.content, contentDescription = "Изображение", modifier = Modifier.fillMaxWidth().heightIn(min = 170.dp, max = 320.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
                                             } else {
                                                 Text(msg.content, color = MainText, fontSize = 15.sp, lineHeight = 21.sp)
                                             }
@@ -4041,13 +4205,13 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             if (recordingVoice) Text("● Запись голосового сообщения… нажмите ■, чтобы отправить", color = Danger, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 14.dp))
                             if (error.isNotBlank()) Text(error, color = Danger, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 14.dp))
                             Column(
-                                Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Surface1, Bg))).padding(horizontal = 10.dp, vertical = 9.dp)
+                                Modifier.fillMaxWidth().background(Surface1).padding(horizontal = 10.dp, vertical = 9.dp)
                             ) {
                             if (replyTarget != null) {
                                 Row(
                                     Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-                                        .background(Brush.horizontalGradient(listOf(Color(0xFF251A3D), Surface2)))
-                                        .border(1.dp, Accent.copy(alpha = 0.28f), RoundedCornerShape(13.dp))
+                                        .background(Surface2)
+                                        .border(1.dp, Accent.copy(alpha = 0.22f), RoundedCornerShape(13.dp))
                                         .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -4084,52 +4248,58 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                     }
                                 }
                             }
+                            var composerActionsExpanded by remember(chat.id) { mutableStateOf(false) }
+                            var composerEmojiExpanded by remember(chat.id) { mutableStateOf(false) }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Bottom
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = 9.dp, vertical = 8.dp)
+                                    .clip(RoundedCornerShape(28.dp))
+                                    .background(Color(0xFF171326))
+                                    .border(1.dp, Color(0xFF302943), RoundedCornerShape(28.dp))
+                                    .padding(horizontal = 7.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (peerTyping) {
-                                    Text("Печатает…", color = Accent, fontSize = 11.sp,
-                                        modifier = Modifier.padding(start = 4.dp, end = 3.dp, bottom = 5.dp))
-                                }
                                 IconButton(
-                                    onClick = { mediaPicker.launch(arrayOf("*/*")) },
-                                    enabled = !sendingImage && !recordingVoice,
-                                    modifier = Modifier.size(44.dp).clip(CircleShape)
-                                        .background(Surface2).align(Alignment.Bottom)
+                                    onClick = { composerEmojiExpanded = true },
+                                    modifier = Modifier.size(40.dp)
                                 ) {
-                                    if (sendingImage) CircularProgressIndicator(Modifier.size(19.dp), strokeWidth = 2.dp, color = Accent)
-                                    else Icon(Icons.Default.Add, "Прикрепить фото или файл", tint = Accent, modifier = Modifier.size(23.dp))
+                                    Icon(Icons.Default.EmojiEmotions, "Эмодзи", tint = Color(0xFF9BA8BC), modifier = Modifier.size(23.dp))
                                 }
-                                Spacer(Modifier.width(7.dp))
+                                DropdownMenu(
+                                    expanded = composerEmojiExpanded,
+                                    onDismissRequest = { composerEmojiExpanded = false },
+                                    modifier = Modifier.background(Surface1)
+                                ) {
+                                    listOf("😀", "😂", "❤️", "👍", "🔥", "👋").forEach { emoji ->
+                                        DropdownMenuItem(
+                                            text = { Text(emoji, fontSize = 21.sp) },
+                                            onClick = {
+                                                draft += emoji
+                                                chatDrafts[chat.id] = draft
+                                                composerEmojiExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
                                 OutlinedTextField(
                                     value = draft,
                                     onValueChange = {
                                         draft = it
                                         chatDrafts[chat.id] = it
                                     },
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 132.dp),
-                                    placeholder = { Text("Сообщение", fontSize = 14.sp, color = SecondaryText) },
+                                    modifier = Modifier.weight(1f).heightIn(min = 42.dp, max = 96.dp),
+                                    placeholder = { Text("Сообщение", fontSize = 15.sp, color = Color(0xFF9295A8)) },
                                     minLines = 1,
-                                    maxLines = 4,
-                                    shape = RoundedCornerShape(25.dp),
-                                    textStyle = androidx.compose.ui.text.TextStyle(
-                                        color = MainText,
-                                        fontSize = 15.sp,
-                                        lineHeight = 20.sp
-                                    ),
+                                    maxLines = 3,
+                                    shape = RoundedCornerShape(22.dp),
+                                    textStyle = androidx.compose.ui.text.TextStyle(color = MainText, fontSize = 15.sp, lineHeight = 20.sp),
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedTextColor = MainText,
-                                        unfocusedTextColor = MainText,
-                                        cursorColor = Accent,
-                                        focusedContainerColor = Surface2,
-                                        unfocusedContainerColor = Surface2,
-                                        disabledContainerColor = Surface2,
-                                        focusedBorderColor = Accent.copy(alpha = 0.65f),
-                                        unfocusedBorderColor = Color.Transparent,
+                                        focusedTextColor = MainText, unfocusedTextColor = MainText,
+                                        cursorColor = Accent, focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
+                                        focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
                                         disabledBorderColor = Color.Transparent,
-                                        focusedPlaceholderColor = SecondaryText,
-                                        unfocusedPlaceholderColor = SecondaryText
+                                        focusedPlaceholderColor = Color(0xFF9295A8), unfocusedPlaceholderColor = Color(0xFF9295A8)
                                     ),
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                     keyboardActions = KeyboardActions(onSend = {
@@ -4139,19 +4309,34 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         else if (text.isNotEmpty()) sendSecureMessage(chat, text, replyTarget?.id)
                                     })
                                 )
-                                Spacer(Modifier.width(2.dp))
-                                IconButton(
-                                    onClick = { scheduleDraft(chat) },
-                                    enabled = draft.isNotBlank() && !recordingVoice,
-                                    modifier = Modifier.size(40.dp).align(Alignment.Bottom)
-                                ) { Icon(Icons.Default.Schedule, "Отложить отправку", tint = if (draft.isNotBlank()) Accent else SecondaryText) }
-                                Spacer(Modifier.width(3.dp))
+                                Box {
+                                    IconButton(
+                                        onClick = { composerActionsExpanded = true },
+                                        enabled = !sendingImage && !recordingVoice,
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        if (sendingImage) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Accent)
+                                        else Icon(Icons.Default.AttachFile, "Прикрепить файл", tint = Color(0xFF9BA8BC), modifier = Modifier.size(25.dp))
+                                    }
+                                    DropdownMenu(
+                                        expanded = composerActionsExpanded,
+                                        onDismissRequest = { composerActionsExpanded = false },
+                                        modifier = Modifier.background(Surface1)
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Фото и файлы") },
+                                            leadingIcon = { Icon(Icons.Default.AttachFile, null, tint = Accent) },
+                                            onClick = { composerActionsExpanded = false; mediaPicker.launch(arrayOf("*/*")) }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Отложить отправку") },
+                                            leadingIcon = { Icon(Icons.Default.Schedule, null, tint = Accent) },
+                                            enabled = draft.isNotBlank() && !recordingVoice,
+                                            onClick = { composerActionsExpanded = false; scheduleDraft(chat) }
+                                        )
+                                    }
+                                }
                                 val hasOutgoingContent = draft.isNotBlank() || pendingMediaUri != null
-                                val sendButtonScale by animateFloatAsState(
-                                    targetValue = if (hasOutgoingContent || recordingVoice) 1.06f else 1f,
-                                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
-                                    label = "composer-action-scale"
-                                )
                                 IconButton(
                                     onClick = {
                                         if (hasOutgoingContent) {
@@ -4159,39 +4344,31 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                             val media = pendingMediaUri
                                             if (media != null && !sendingImage) sendPendingMedia(chat, media, text, replyTarget?.id)
                                             else if (text.isNotEmpty()) sendSecureMessage(chat, text, replyTarget?.id)
-                                        } else if (!recordingVoice) {
-                                            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                        } else {
-                                            stopVoiceRecording(chat)
-                                        }
+                                        } else if (!recordingVoice) audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        else stopVoiceRecording(chat)
                                     },
                                     enabled = !sendingImage || draft.isNotBlank(),
-                                    modifier = Modifier.size(46.dp)
-                                        .graphicsLayer { scaleX = sendButtonScale; scaleY = sendButtonScale }
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (hasOutgoingContent || recordingVoice) Brush.linearGradient(listOf(Accent, Accent2))
-                                            else Brush.linearGradient(listOf(Surface2, Surface2))
-                                        )
-                                        .align(Alignment.Bottom)
+                                    modifier = Modifier.size(44.dp).clip(CircleShape)
+                                        .background(if (hasOutgoingContent || recordingVoice) Accent.copy(alpha = 0.20f) else Color(0xFF302943))
                                 ) {
-                                    if (sendingImage && draft.isBlank()) CircularProgressIndicator(Modifier.size(19.dp), color = Bg, strokeWidth = 2.dp)
-                                    else if (hasOutgoingContent) Icon(Icons.Default.Send, "Отправить", tint = Bg, modifier = Modifier.size(21.dp))
+                                    if (sendingImage && draft.isBlank()) CircularProgressIndicator(Modifier.size(18.dp), color = Accent, strokeWidth = 2.dp)
+                                    else if (hasOutgoingContent) Icon(Icons.Default.Send, "Отправить", tint = Accent, modifier = Modifier.size(21.dp))
                                     else Icon(
                                         if (recordingVoice) Icons.Default.Stop else Icons.Default.Mic,
-                                        if (recordingVoice) "Остановить и отправить голосовое" else "Записать голосовое",
-                                        tint = if (recordingVoice) Bg else Accent,
-                                        modifier = Modifier.size(22.dp)
+                                        if (recordingVoice) "Остановить запись" else "Записать голосовое",
+                                        tint = if (recordingVoice) Danger else MainText,
+                                        modifier = Modifier.size(23.dp)
                                     )
                                 }
-                        }
-                        }
+                            }
                             }
                         }
                         }
                         }
                     }
                 }
+
+                        }
 
     if (e2eeRecoveryRequired) {
         AlertDialog(
@@ -4282,55 +4459,113 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     
         if (selectedSocialStory != null) {
             val story = selectedSocialStory!!
-            AlertDialog(
-                onDismissRequest = { if (!socialInteractionBusy) selectedSocialStory = null },
-                title = { Text("История") },
-                text = {
-                    Column {
-                        if (story.mediaType == "video") {
-                            Box(
-                                Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(14.dp)).background(Surface2)
-                                    .clickable { selectedSocialStory = null; mediaViewerUri = Uri.parse(story.mediaUrl); mediaViewerType = "video" },
-                                contentAlignment = Alignment.Center
-                            ) { Icon(Icons.Default.PlayArrow, "Воспроизвести видеоисторию", tint = Color.White, modifier = Modifier.size(56.dp)) }
-                        } else {
-                            AsyncImage(model = story.mediaUrl, contentDescription = "История", modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(14.dp)).clickable { selectedSocialStory = null; mediaViewerUri = Uri.parse(story.mediaUrl); mediaViewerType = "image" }, contentScale = ContentScale.Crop)
+            val queue = socialStoryQueue.ifEmpty { listOf(story) }
+            val storyIndex = queue.indexOfFirst { it.id == story.id }.coerceAtLeast(0)
+            var storyMenuExpanded by remember(story.id) { mutableStateOf(false) }
+            var storyProgress by remember(story.id) { mutableStateOf(0f) }
+            LaunchedEffect(story.id, story.mediaType) {
+                if (story.mediaType != "video") {
+                    for (tick in 1..100) {
+                        storyProgress = tick / 100f
+                        kotlinx.coroutines.delay(50L)
+                    }
+                    if (storyIndex < queue.lastIndex) {
+                        selectedSocialStory = queue[storyIndex + 1]
+                        runCatching { socialStoryLikes = api.storyReaction(queue[storyIndex + 1].id) }
+                    } else {
+                        selectedSocialStory = null
+                        socialStoryQueue = emptyList()
+                    }
+                }
+            }
+            val author = contactsUsers.firstOrNull { it.id == story.userId }
+            val authorName = if (story.userId == store.userId) profileName.ifBlank { "Вы" } else author?.displayName ?: "Пользователь"
+            val authorAvatar = if (story.userId == store.userId) profileAvatar else author?.avatar.orEmpty()
+            val storyContext = LocalContext.current
+            Dialog(onDismissRequest = { if (!socialInteractionBusy) { selectedSocialStory = null; socialStoryQueue = emptyList() } }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    if (story.mediaType == "video") {
+                        Box(Modifier.fillMaxSize().background(Color(0xFF171326)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = "Воспроизвести видеоисторию", tint = Color.White, modifier = Modifier.size(72.dp).clickable {
+                                mediaViewerUri = Uri.parse(story.mediaUrl); mediaViewerType = "video"; mediaViewerMuted = storyMuted
+                                mediaViewerStoryNext = queue.getOrNull(storyIndex + 1)
+                                selectedSocialStory = null
+                            })
                         }
-                        if (story.caption.isNotBlank()) Text(story.caption, color = MainText, modifier = Modifier.padding(top = 8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(enabled = !socialInteractionBusy, onClick = { scope.launch { socialInteractionBusy = true; try { socialStoryLikes = api.toggleStoryLike(story.id) } catch (e: Exception) { error = e.message ?: "Не удалось поставить лайк" } finally { socialInteractionBusy = false } } }) {
-                                Text(if (socialStoryLikes.likedByMe) "♥  Лайк " + socialStoryLikes.count else "♡  Лайк " + socialStoryLikes.count, color = if (socialStoryLikes.likedByMe) Accent else MainText)
+                    } else AsyncImage(model = story.mediaUrl, contentDescription = "История пользователя", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent, Color.Transparent, Color(0x99000000)))))
+                    Row(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f).fillMaxHeight().clickable {
+                            if (storyIndex > 0) { selectedSocialStory = queue[storyIndex - 1]; scope.launch { runCatching { socialStoryLikes = api.storyReaction(queue[storyIndex - 1].id) } } }
+                        })
+                        Box(Modifier.weight(1f).fillMaxHeight().clickable {
+                            if (storyIndex < queue.lastIndex) { selectedSocialStory = queue[storyIndex + 1]; scope.launch { runCatching { socialStoryLikes = api.storyReaction(queue[storyIndex + 1].id) } } }
+                            else { selectedSocialStory = null; socialStoryQueue = emptyList() }
+                        })
+                    }
+                    Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        queue.forEachIndexed { index, _ ->
+                            Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.35f))) {
+                                val progress = when { index < storyIndex -> 1f; index == storyIndex -> storyProgress; else -> 0f }
+                                Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(Color.White))
                             }
-                            Text("История исчезнет через 24 часа", color = SecondaryText, fontSize = 11.sp)
-                        }
-                        if (story.userId != store.userId) {
-                            OutlinedTextField(value = socialReplyDraft, onValueChange = { socialReplyDraft = it.take(1000) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text("Ответить автору в личку…") }, maxLines = 3, shape = RoundedCornerShape(12.dp), colors = authFieldColors())
                         }
                     }
-                },
-                confirmButton = {
-                    if (story.userId != store.userId) TextButton(enabled = socialReplyDraft.isNotBlank() && !socialInteractionBusy, onClick = {
-                        scope.launch {
-                            socialInteractionBusy = true
-                            try {
-                                val chatId = api.createDirect(story.userId)
-                                val refreshed = api.chats()
-                                chats = refreshed
-                                val chat = refreshed.firstOrNull { it.id == chatId }
-                                    ?: ChatItem(chatId, "Пользователь", "direct", null, peerUserId = story.userId)
-                                if (refreshed.none { it.id == chatId }) chats = refreshed + chat
-                                openChat(chat)
-                                draft = "↩ Ответ на историю: " + story.caption.ifBlank { if (story.mediaType == "video") "видео" else "фото" } + "\n" + socialReplyDraft.trim()
-                                selectedSocialStory = null
-                                homeTab = "chats"
-                            } catch (e: Exception) { error = e.message ?: "Не удалось открыть личный чат" }
-                            finally { socialInteractionBusy = false }
+                    Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(start = 14.dp, end = 8.dp, top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+                            if (authorAvatar.startsWith("http")) AsyncImage(model = authorAvatar, contentDescription = "Аватар автора истории", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            else Text(authorAvatar.ifBlank { authorName.take(1) }.take(2), color = Color.White, fontWeight = FontWeight.Bold)
                         }
-                    }) { Text("Перейти в личку") }
-                },
-                dismissButton = { TextButton(onClick = { selectedSocialStory = null }) { Text("Закрыть") } }
-            )
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(authorName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${messageDateLabel(story.createdAt).lowercase(Locale("ru"))} в ${chatTimeLabel(story.createdAt)}", color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp)
                         }
+                        IconButton(onClick = { storyMuted = !storyMuted }) { Icon(if (storyMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, contentDescription = if (storyMuted) "Звук выключен" else "Звук включён", tint = Color.White) }
+                        Box {
+                            IconButton(onClick = { storyMenuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Меню истории", tint = Color.White) }
+                            DropdownMenu(expanded = storyMenuExpanded, onDismissRequest = { storyMenuExpanded = false }) {
+                                DropdownMenuItem(text = { Text("Поделиться ссылкой") }, onClick = {
+                                    storyMenuExpanded = false
+                                    runCatching {
+                                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, story.mediaUrl)
+                                        storyContext.startActivity(Intent.createChooser(send, "Поделиться историей"))
+                                    }.onFailure { error = it.message ?: "Не удалось поделиться историей" }
+                                })
+                                if (story.userId == store.userId) {
+                                    DropdownMenuItem(text = { Text("Удалить историю", color = Danger) }, onClick = {
+                                        storyMenuExpanded = false
+                                        scope.launch {
+                                            socialInteractionBusy = true
+                                            try {
+                                                api.deleteSocialMedia(story, true)
+                                                socialStories = socialStories.filterNot { it.id == story.id }
+                                                socialStoryQueue = socialStoryQueue.filterNot { it.id == story.id }
+                                                selectedSocialStory = null
+                                            } catch (e: Exception) { error = e.message ?: "Не удалось удалить историю" }
+                                            finally { socialInteractionBusy = false }
+                                        }
+                                    })
+                                }
+                                DropdownMenuItem(text = { Text("Закрыть") }, onClick = { storyMenuExpanded = false })
+                            }
+                        }
+                    }
+                    if (story.caption.isNotBlank()) Text(story.caption, color = Color.White, fontSize = 16.sp, modifier = Modifier.align(Alignment.Center).padding(horizontal = 28.dp).background(Color(0x66000000), RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 14.dp))
+                    Row(Modifier.align(Alignment.BottomEnd).padding(horizontal = 22.dp, vertical = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        IconButton(onClick = {
+                            runCatching { val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, story.mediaUrl); storyContext.startActivity(Intent.createChooser(send, "Поделиться историей")) }
+                                .onFailure { error = it.message ?: "Не удалось поделиться историей" }
+                        }) { Icon(Icons.Default.Share, contentDescription = "Поделиться историей", tint = Color.White, modifier = Modifier.size(29.dp)) }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            IconButton(enabled = !socialInteractionBusy, onClick = {
+                                scope.launch { socialInteractionBusy = true; try { socialStoryLikes = api.toggleStoryLike(story.id) } catch (e: Exception) { error = e.message ?: "Не удалось поставить лайк" } finally { socialInteractionBusy = false } }
+                            }) { Icon(if (socialStoryLikes.likedByMe) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = "Нравится", tint = if (socialStoryLikes.likedByMe) Accent else Color.White, modifier = Modifier.size(30.dp)) }
+                            Text("${socialStoryLikes.count}", color = Color.White, fontSize = 15.sp)
+                        }
+                    }
+                }
+            }
+        }
 
     // Full-screen Nexura viewer with swipe navigation through the current chat's media.
     if (mediaViewerUri != null) {
@@ -4351,7 +4586,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                     }
                 )
             }, contentAlignment = Alignment.Center) {
-                if (mediaViewerType == "video") NexuraVideoPlayer(uri = mediaViewerUri!!, onClose = { mediaViewerUri = null; mediaViewerItems = emptyList() })
+                if (mediaViewerType == "video") NexuraVideoPlayer(uri = mediaViewerUri!!, initialMuted = mediaViewerMuted, onClose = { mediaViewerUri = null; mediaViewerItems = emptyList(); mediaViewerStoryNext = null }, onEnded = { val next = mediaViewerStoryNext; mediaViewerStoryNext = null; mediaViewerUri = null; if (next != null) { selectedSocialStory = next; scope.launch { runCatching { socialStoryLikes = api.storyReaction(next.id) } } } else { mediaViewerItems = emptyList() } })
                 else AsyncImage(model = mediaViewerUri, contentDescription = "Фото на весь экран", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 if (mediaViewerType != "video") {
                     Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = 16.dp, top = 30.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4470,7 +4705,7 @@ private fun isVideoCover(value: String): Boolean =
     value.substringBefore("?").lowercase().let { it.endsWith(".mp4") || it.endsWith(".webm") || it.endsWith(".mov") || it.endsWith(".m4v") }
 
 @Composable
-private fun NexuraVideoPlayer(uri: Uri, onClose: () -> Unit) {
+private fun NexuraVideoPlayer(uri: Uri, initialMuted: Boolean = false, onClose: () -> Unit, onEnded: (() -> Unit)? = null) {
     val context = LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var playbackError by remember(uri) { mutableStateOf<String?>(null) }
@@ -4479,11 +4714,13 @@ private fun NexuraVideoPlayer(uri: Uri, onClose: () -> Unit) {
     var duration by remember(uri) { mutableLongStateOf(0L) }
     var showControls by remember(uri) { mutableStateOf(true) }
     var dragging by remember(uri) { mutableStateOf(false) }
-    var muted by remember(uri) { mutableStateOf(false) }
+    var muted by remember(uri) { mutableStateOf(initialMuted) }
+    val latestOnEnded = rememberUpdatedState(onEnded)
 
     val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(uri))
+            volume = if (initialMuted) 0f else 1f
             repeatMode = Player.REPEAT_MODE_OFF
             prepare()
             playWhenReady = true
@@ -4499,6 +4736,7 @@ private fun NexuraVideoPlayer(uri: Uri, onClose: () -> Unit) {
             override fun onPlaybackStateChanged(state: Int) {
                 duration = player.duration.coerceAtLeast(0L)
                 if (state == Player.STATE_READY) playbackError = null
+                if (state == Player.STATE_ENDED) latestOnEnded.value?.invoke()
             }
         }
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -4755,11 +4993,11 @@ private fun AudioMessagePlayer(
     val active = AudioPlaybackService.activeUri == uri.toString()
 
     Column(
-        Modifier.widthIn(min = 245.dp, max = 300.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF30234B), Surface2)))
-            .border(1.dp, Accent.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
-            .padding(horizontal = 12.dp, vertical = 11.dp)
+        Modifier.widthIn(min = 270.dp, max = 320.dp)
+            .clip(RoundedCornerShape(19.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF49336B), Color(0xFF302443))))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(19.dp))
+            .padding(horizontal = 13.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
@@ -4782,86 +5020,62 @@ private fun AudioMessagePlayer(
                         }
                     }
                 },
-                modifier = Modifier.size(48.dp).clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Accent, Accent2)))
+                modifier = Modifier.size(46.dp).clip(CircleShape).background(Color.White)
             ) {
-                if (loading) CircularProgressIndicator(Modifier.size(21.dp), color = Bg, strokeWidth = 2.dp)
+                if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Color(0xFF49336B), strokeWidth = 2.dp)
                 else Icon(
                     if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                     if (playing) "Пауза" else "Воспроизвести",
-                    tint = Bg,
-                    modifier = Modifier.size(27.dp)
+                    tint = Color(0xFF49336B),
+                    modifier = Modifier.size(28.dp)
                 )
             }
-            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text(title, color = MainText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text(subtitle, color = SecondaryText, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
-            }
-            Icon(Icons.Default.GraphicEq, contentDescription = "Аудио", tint = Accent, modifier = Modifier.padding(start = 6.dp).size(22.dp))
-        }
-        Slider(
-            value = if (active && durationMs > 0L) positionMs.coerceIn(0L, durationMs).toFloat() else 0f,
-            onValueChange = { dragging = true; positionMs = it.toLong() },
-            onValueChangeFinished = {
-                if (active && durationMs > 0L) sendAudioAction(AudioPlaybackService.ACTION_SEEK, positionMs.coerceIn(0L, durationMs))
-                dragging = false
-            },
-            valueRange = 0f..(durationMs.coerceAtLeast(1L).toFloat()),
-            enabled = active && durationMs > 0L,
-            modifier = Modifier.fillMaxWidth().height(25.dp),
-            colors = SliderDefaults.colors(
-                thumbColor = Accent,
-                activeTrackColor = Accent,
-                inactiveTrackColor = SecondaryText.copy(alpha = 0.28f)
-            )
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (loading) "Загрузка…" else formatTime(positionMs), color = SecondaryText, fontSize = 10.sp)
-            Text(if (durationMs > 0L) formatTime(durationMs) else "--:--", color = SecondaryText, fontSize = 10.sp)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(
-                enabled = !transcribing,
-                onClick = {
-                    if (!transcript.isNullOrBlank()) {
-                        transcriptExpanded = !transcriptExpanded
-                    } else {
-                        scope.launch {
-                            transcribing = true
-                            transcriptionError = null
-                            try {
-                                val result = AudioTranscriber.transcribe(context, uri)
-                                transcript = result
-                                runCatching { transcriptPrefs?.edit()?.putString(messageId, result)?.apply() }
-                                transcriptExpanded = true
-                            } catch (e: Exception) {
-                                transcriptionError = e.message ?: "Не удалось расшифровать голосовое сообщение"
-                            } finally {
-                                transcribing = false
-                            }
-                        }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().height(34.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val heights = listOf(10,18,13,25,16,29,20,12,24,32,17,26,13,21,30,16,24,11,28,19,32,14,23,17,29,12,21,27,15,24,18,31)
+                    heights.forEachIndexed { index, height ->
+                        Box(
+                            Modifier.weight(1f).height(height.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    if (active && durationMs > 0L && index.toFloat() / heights.size <= positionMs.toFloat() / durationMs.toFloat())
+                                        Color.White
+                                    else Color.White.copy(alpha = 0.48f)
+                                )
+                        )
                     }
                 }
-            ) {
-                Text(
-                    when {
-                        transcribing -> "Расшифровываем…"
-                        !transcript.isNullOrBlank() -> if (transcriptExpanded) "Скрыть текст" else "Показать текст"
-                        else -> "Расшифровать"
-                    },
-                    color = Accent,
-                    fontSize = 12.sp
-                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (loading) "Загрузка…" else formatTime(positionMs), color = Color.White.copy(alpha = 0.78f), fontSize = 10.sp)
+                    Text(if (durationMs > 0L) formatTime(durationMs) else "--:--", color = Color.White.copy(alpha = 0.78f), fontSize = 10.sp)
+                }
             }
-        }
-        if (transcript.isNullOrBlank() && !transcribing) {
-            Text(
-                "Распознавание выполняется на устройстве. При первом запуске загрузится русская модель (~45 МБ).",
-                color = SecondaryText,
-                fontSize = 9.sp,
-                lineHeight = 12.sp,
-                modifier = Modifier.padding(bottom = 3.dp)
-            )
+            IconButton(
+                onClick = {
+                    if (!transcript.isNullOrBlank()) transcriptExpanded = !transcriptExpanded
+                    else scope.launch {
+                        transcribing = true
+                        transcriptionError = null
+                        try {
+                            val result = AudioTranscriber.transcribe(context, uri)
+                            transcript = result
+                            runCatching { transcriptPrefs?.edit()?.putString(messageId, result)?.apply() }
+                            transcriptExpanded = true
+                        } catch (e: Exception) {
+                            transcriptionError = e.message ?: "Не удалось расшифровать голосовое сообщение"
+                        } finally { transcribing = false }
+                    }
+                },
+                enabled = !transcribing,
+                modifier = Modifier.size(34.dp)
+            ) {
+                if (transcribing) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                else Icon(Icons.Default.KeyboardArrowDown, if (transcriptExpanded) "Скрыть расшифровку" else "Расшифровать", tint = Color.White.copy(alpha = 0.9f))
+            }
         }
         if (transcribing) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 5.dp)) {
@@ -5068,70 +5282,114 @@ private fun OwnProfileScreen(
     modifier: Modifier = Modifier,
     name: String,
     username: String,
+    email: String,
+    age: String,
     bio: String,
     avatar: String,
     bannerUrl: String,
     stories: List<SocialMediaItem>,
     photos: List<SocialMediaItem>,
+    archive: List<SocialMediaItem>,
     busy: Boolean,
     onEdit: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenArchive: () -> Unit,
     onAddStory: () -> Unit,
     onOpenStory: (SocialMediaItem) -> Unit,
     onAddPhoto: () -> Unit,
     onOpenPhoto: (SocialMediaItem) -> Unit
 ) {
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).animateContentSize()) {
-        Box(Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)).background(Brush.linearGradient(listOf(Accent, Accent2, Surface2)))) {
+    var selectedSection by remember { mutableStateOf("posts") }
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth().height(208.dp).clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)).background(Surface2)) {
             if (isVideoCover(bannerUrl)) MutedVideoBanner(bannerUrl, Modifier.fillMaxSize())
             else if (bannerUrl.isNotBlank()) AsyncImage(model = bannerUrl, contentDescription = "Обложка профиля", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x55000000)))))
-            TextButton(onClick = onEdit, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) { Text("Изменить профиль", color = Color.White) }
+            Box(Modifier.fillMaxSize().background(Color(0x220B0914)))
+            TextButton(onClick = onEdit, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) { Text("Изменить профиль", color = Color.White, fontSize = 14.sp) }
         }
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp).offset(y = (-42).dp), verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.size(94.dp).clip(CircleShape).border(4.dp, Surface1, CircleShape).background(Surface1), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).offset(y = (-42).dp)) {
+            Box(Modifier.size(96.dp).clip(CircleShape).border(4.dp, Surface1, CircleShape).background(Surface1), contentAlignment = Alignment.Center) {
                 if (avatar.startsWith("http")) AsyncImage(model = avatar, contentDescription = "Аватар профиля", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else Text(avatar.ifBlank { "🙂" }, fontSize = 38.sp)
             }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).offset(y = (-30).dp)) {
-            Text(name.ifBlank { "Ваш профиль" }, color = MainText, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            if (username.isNotBlank()) Text("@$username", color = Accent, fontSize = 13.sp)
-            if (bio.isNotBlank()) Text(bio, color = SecondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 9.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Истории", color = MainText, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                Text("${stories.size}", color = SecondaryText, fontSize = 12.sp)
-                IconButton(onClick = onAddStory, enabled = !busy) { Icon(Icons.Default.Add, "Добавить историю", tint = Accent) }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).offset(y = (-30).dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(name.ifBlank { "Ваш профиль" }, color = MainText, fontSize = 27.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.7).sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 5.dp)) {
+                Icon(Icons.Default.Shield, contentDescription = "Статус аккаунта", tint = SecondaryText, modifier = Modifier.size(15.dp))
+                Text("В сети", color = SecondaryText, fontSize = 13.sp)
             }
-            if (stories.isEmpty()) Text("У вас пока нет историй", color = SecondaryText, fontSize = 12.sp)
-            else LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                items(stories, key = { it.id }) { item ->
-                    Box(Modifier.size(92.dp).clip(RoundedCornerShape(15.dp)).background(Surface2).clickable { onOpenStory(item) }) {
-                        if (item.mediaType == "video") {
-                            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Accent, Accent2, Surface2))), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.PlayArrow, "Видеоистория", tint = Color.White, modifier = Modifier.size(30.dp))
-                            }
-                        } else AsyncImage(model = item.mediaUrl, contentDescription = "Ваша история", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Фотографии", color = MainText, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).offset(y = (-12).dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            ProfileActionButton(Modifier.weight(1f), "Выбрать фото", Icons.Default.AddAPhoto, !busy, onAddPhoto)
+            ProfileActionButton(Modifier.weight(1f), "Изменить", Icons.Default.Edit, true, onEdit)
+            ProfileActionButton(Modifier.weight(1f), "Настройки", Icons.Default.Settings, true, onOpenSettings)
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp).padding(top = 28.dp)) {
+            ProfileDetailValue(email.ifBlank { "Почта не указана" }, "Почта")
+            ProfileDetailValue(bio.ifBlank { "О себе не заполнено" }, "О себе")
+            ProfileDetailValue(if (username.isBlank()) "Не указано" else "@$username", "Имя пользователя")
+            ProfileDetailValue(age.takeIf { it.isNotBlank() }?.let { "$it лет" } ?: "Не указано", "Возраст")
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 22.dp, bottom = 12.dp).clip(RoundedCornerShape(28.dp)).background(Surface1).border(1.dp, Surface2, RoundedCornerShape(28.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ProfileSectionTab(Modifier.weight(1f), "Публикации", selectedSection == "posts") { selectedSection = "posts" }
+            ProfileSectionTab(Modifier.weight(1f), "Архив публикаций", selectedSection == "archive") { selectedSection = "archive"; onOpenArchive() }
+        }
+        if (selectedSection == "posts") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Публикации", color = MainText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text("${photos.size}", color = SecondaryText, fontSize = 12.sp)
-                IconButton(onClick = onAddPhoto, enabled = !busy) { Icon(Icons.Default.Add, "Добавить фотографию", tint = Accent) }
+                IconButton(onClick = onAddPhoto, enabled = !busy) { Icon(Icons.Default.Add, "Добавить публикацию", tint = Accent) }
             }
-            if (photos.isEmpty()) Text("Здесь будут ваши фотографии. Нажмите +, чтобы добавить первую.", color = SecondaryText, fontSize = 12.sp)
+            if (photos.isEmpty()) Text("Пока нет публикаций", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
             else photos.chunked(3).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    row.forEach { photo -> AsyncImage(model = photo.mediaUrl, contentDescription = "Фотография профиля", modifier = Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).clickable { onOpenPhoto(photo) }, contentScale = ContentScale.Crop) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    row.forEach { photo -> AsyncImage(model = photo.mediaUrl, contentDescription = "Публикация профиля", modifier = Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).clickable { onOpenPhoto(photo) }, contentScale = ContentScale.Crop) }
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
                 Spacer(Modifier.height(7.dp))
             }
-            Spacer(Modifier.height(24.dp))
+        } else {
+            if (archive.isEmpty()) Text(if (busy) "Загружаем архив…" else "Архив публикаций пуст", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
+            else archive.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    row.forEach { item ->
+                        Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Surface2).clickable { onOpenStory(item) }) {
+                            if (item.mediaType == "video") Icon(Icons.Default.PlayArrow, "Открыть видео из архива", tint = Color.White, modifier = Modifier.align(Alignment.Center).size(32.dp))
+                            else AsyncImage(model = item.mediaUrl, contentDescription = "Публикация из архива", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+                Spacer(Modifier.height(7.dp))
+            }
         }
+        Spacer(Modifier.height(28.dp))
     }
 }
 
+@Composable
+private fun ProfileActionButton(modifier: Modifier, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, onClick: () -> Unit) {
+    Column(modifier.height(76.dp).clip(RoundedCornerShape(18.dp)).background(Surface1).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 4.dp, vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(icon, contentDescription = null, tint = MainText, modifier = Modifier.size(23.dp))
+        Text(label, color = MainText, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 5.dp))
+    }
+}
+
+@Composable
+private fun ProfileDetailValue(value: String, label: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 11.dp)) {
+        Text(value, color = MainText, fontSize = 16.sp, maxLines = 2)
+        Text(label, color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+@Composable
+private fun ProfileSectionTab(modifier: Modifier, label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(modifier.clip(RoundedCornerShape(24.dp)).background(if (selected) Accent else Color.Transparent).clickable(onClick = onClick).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Text(label, color = if (selected) Color.White else MainText, fontSize = 12.sp, maxLines = 1)
+    }
+}
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PeopleDirectoryScreen(
@@ -5148,11 +5406,11 @@ private fun PeopleDirectoryScreen(
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Люди", color = MainText, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
-                Text("Найдите собеседника в Nexura", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                Text("Пользователи", color = MainText, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+                Text("Все пользователи Nexura", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
             }
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Accent, Accent2))), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.GroupAdd, null, tint = Color.White, modifier = Modifier.size(21.dp))
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Surface1).border(1.dp, Surface2, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.GroupAdd, null, tint = Accent, modifier = Modifier.size(21.dp))
             }
         }
         OutlinedTextField(
@@ -5200,22 +5458,82 @@ private fun PeopleDirectoryScreen(
 
 @Composable
 private fun NexuraBottomBar(selected: String, profileSelected: Boolean, onSelect: (String) -> Unit, onProfile: () -> Unit) {
-    Surface(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), color = Surface1, shape = RoundedCornerShape(24.dp), shadowElevation = 12.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.14f))) {
-        Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 5.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf(Triple("settings", "Настройки", Icons.Default.Settings), Triple("contacts", "Люди", Icons.Default.GroupAdd), Triple("chats", "Чаты", Icons.Default.ChatBubbleOutline)).forEach { (key, label, icon) ->
+    // Edge-to-edge navigation dock: no floating outer margins or nested active tile.
+    Surface(
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+        color = Surface1,
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        shadowElevation = 0.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Surface2.copy(alpha = 0.72f))
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(
+                Triple("chats", "Чаты", Icons.Default.ChatBubbleOutline),
+                Triple("contacts", "Пользователи", Icons.Default.GroupAdd),
+                Triple("settings", "Настройки", Icons.Default.Settings)
+            ).forEach { (key, label, icon) ->
                 val active = selected == key && !profileSelected
-                val scale by animateFloatAsState(if (active) 1.08f else 1f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f), label = "nav-$key")
-                val itemColor by animateColorAsState(if (active) Accent.copy(alpha = 0.15f) else Color.Transparent, animationSpec = spring(stiffness = 420f), label = "nav-color-$key")
-                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(17.dp)).background(itemColor).animateContentSize(spring(dampingRatio = 0.72f, stiffness = 480f)).clickable { onSelect(key) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(icon, contentDescription = label, tint = if (active) Accent else SecondaryText, modifier = Modifier.size(21.dp).graphicsLayer { scaleX = scale; scaleY = scale })
-                    Text(label, color = if (active) Accent else SecondaryText, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.padding(top = 3.dp))
+                Column(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelect(key) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        Modifier.size(width = 52.dp, height = 34.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (active) Accent.copy(alpha = 0.17f) else Color.Transparent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            icon,
+                            contentDescription = label,
+                            tint = if (active) Accent else SecondaryText,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Text(
+                        label,
+                        color = if (active) Accent else SecondaryText,
+                        fontSize = 10.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
                 }
             }
-            val profileScale by animateFloatAsState(if (profileSelected) 1.08f else 1f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f), label = "nav-profile")
-            val profileColor by animateColorAsState(if (profileSelected) Accent.copy(alpha = 0.15f) else Color.Transparent, animationSpec = spring(stiffness = 420f), label = "nav-profile-color")
-            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(17.dp)).background(profileColor).animateContentSize(spring(dampingRatio = 0.72f, stiffness = 480f)).clickable { onProfile() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(Icons.Default.Person, contentDescription = "Профиль", tint = if (profileSelected) Accent else SecondaryText, modifier = Modifier.size(21.dp).graphicsLayer { scaleX = profileScale; scaleY = profileScale })
-                Text("Профиль", color = if (profileSelected) Accent else SecondaryText, fontSize = 10.sp, fontWeight = if (profileSelected) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.padding(top = 3.dp))
+            Column(
+                Modifier.weight(1f).fillMaxHeight()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onProfile() },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    Modifier.size(width = 52.dp, height = 34.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (profileSelected) Accent.copy(alpha = 0.17f) else Color.Transparent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Person,
+                        contentDescription = "Профиль",
+                        tint = if (profileSelected) Accent else SecondaryText,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Text(
+                    "Профиль",
+                    color = if (profileSelected) Accent else SecondaryText,
+                    fontSize = 10.sp,
+                    fontWeight = if (profileSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
             }
         }
     }
@@ -5257,6 +5575,26 @@ private fun messageTimeLabel(value: String): String {
     }
 }
 
+private fun messageDateKey(value: String): String {
+    val zone = java.time.ZoneId.systemDefault()
+    return runCatching { java.time.Instant.parse(value).atZone(zone).toLocalDate().toString() }
+        .getOrElse {
+            runCatching { java.time.OffsetDateTime.parse(value).atZoneSameInstant(zone).toLocalDate().toString() }
+                .getOrElse { value.take(10) }
+        }
+}
+
+private fun messageDateLabel(value: String): String {
+    val date = runCatching { java.time.LocalDate.parse(messageDateKey(value)) }.getOrNull()
+        ?: return messageDateKey(value)
+    val today = java.time.LocalDate.now(java.time.ZoneId.systemDefault())
+    return when (date) {
+        today -> "Сегодня"
+        today.minusDays(1) -> "Вчера"
+        else -> date.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru")))
+    }
+}
+
 private fun chatTimeLabel(value: String?): String {
     if (value.isNullOrBlank()) return ""
     val time = value.substringAfter("T", "").take(5)
@@ -5283,13 +5621,18 @@ private fun AuthField(
 
 @Composable
 private fun authFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Accent,
-    unfocusedBorderColor = Color(0xFF2B3A51),
+    focusedBorderColor = Accent.copy(alpha = 0.88f),
+    unfocusedBorderColor = Surface2.copy(alpha = 0.9f),
+    focusedContainerColor = Surface1,
+    unfocusedContainerColor = Surface1,
+    disabledContainerColor = Surface1,
     focusedLabelColor = Accent,
     unfocusedLabelColor = SecondaryText,
     cursorColor = Accent,
     focusedTextColor = MainText,
-    unfocusedTextColor = MainText
+    unfocusedTextColor = MainText,
+    focusedPlaceholderColor = SecondaryText,
+    unfocusedPlaceholderColor = SecondaryText
 )
 
 private fun chatMessagePreview(message: MessageItem, ownUserId: String): String {
@@ -5419,7 +5762,7 @@ private fun ChatListAvatar(name: String, avatar: String?, isGroup: Boolean, hasU
         Box(
             Modifier.size(52.dp)
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Accent.copy(alpha = 0.95f), Accent2.copy(alpha = 0.72f))))
+                .background(Surface2)
                 .padding(2.dp)
                 .clip(CircleShape)
                 .background(Surface1)
@@ -5429,7 +5772,7 @@ private fun ChatListAvatar(name: String, avatar: String?, isGroup: Boolean, hasU
             when {
                 isGroup -> Box(
                     Modifier.fillMaxSize().clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Surface2, Accent.copy(alpha = 0.24f)))),
+                        .background(Surface2),
                     contentAlignment = Alignment.Center
                 ) { Text("👥", fontSize = 23.sp) }
                 imageUrl != null -> AsyncImage(
@@ -5472,7 +5815,7 @@ private fun Avatar(name: String, avatar: String? = null) {
     val imageUrl = avatar?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
     val emoji = avatar?.takeIf { it.isNotBlank() && imageUrl == null && it != "null" }
         ?: name.takeIf { it in listOf("🙂", "😎", "🦊", "🐼", "🐸", "🐱", "🚀", "🌙") }
-    Box(Modifier.size(50.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Accent, Accent2))), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(50.dp).clip(CircleShape).background(Surface2).border(1.dp, Accent.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
         when {
             imageUrl != null -> AsyncImage(model = imageUrl, contentDescription = "Аватар $name", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             !emoji.isNullOrBlank() -> Text(emoji, fontSize = 23.sp)

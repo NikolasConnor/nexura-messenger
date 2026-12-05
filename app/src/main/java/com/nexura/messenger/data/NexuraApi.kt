@@ -2060,6 +2060,11 @@ class NexuraApi(private val store: SessionStore, private val appContext: Context
         throw IOException("Открытая загрузка медиа отключена. Используйте E2EE.")
     }
 
+    suspend fun currentUserEmail(): String {
+        val user = JSONObject(call("/auth/v1/user", auth = true))
+        return user.optString("email").trim()
+    }
+
     suspend fun myProfile(): UserProfile {
         val uid = store.userId ?: throw IOException("Сессия истекла")
         val raw = JSONArray(call("/rest/v1/profiles?select=id,display_name,username,avatar_url,bio,age,banner_url&id=eq.$uid&limit=1"))
