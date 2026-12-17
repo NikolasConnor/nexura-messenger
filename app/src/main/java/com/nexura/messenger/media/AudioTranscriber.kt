@@ -50,9 +50,26 @@ object AudioTranscriber {
             "content" -> {
                 val copied = File.createTempFile("nexura-transcribe-", ".audio", app.cacheDir)
                 temporaryAudio = copied
-                app.contentResolver.openInputStream(uri)?.use { input ->
-                    copied.outputStream().buffered().use { output -> input.copyTo(output) }
-                } ?: throw IOException("Не удалось прочитать голосовое сообщение")
+                try {
+                    app.contentResolver.openInputStream(uri)?.use { input ->
+                        copied.outputStream().buffered().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                total += read
+                                if (total > MAX_AUDIO_BYTES) {
+                                    throw IOException("Голосовое сообщение превышает лимит расшифровки 25 МБ")
+                                }
+                                output.write(buffer, 0, read)
+                            }
+                        }
+                    } ?: throw IOException("Не удалось прочитать голосовое сообщение")
+                } catch (error: Exception) {
+                    copied.delete()
+                    throw error
+                }
                 copied
             }
             else -> throw IOException("Формат источника голосового сообщения не поддерживается")
