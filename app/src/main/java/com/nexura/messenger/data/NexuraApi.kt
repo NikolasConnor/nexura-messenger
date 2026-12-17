@@ -4,6 +4,7 @@ import android.net.Uri
 import android.content.Context
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -2264,17 +2265,30 @@ class NexuraApi(private val store: SessionStore, private val appContext: Context
     }
 
     private suspend fun parseSocialRows(rows: JSONArray, stories: Boolean): List<SocialMediaItem> {
-        val result = mutableListOf<SocialMediaItem>()
-        for (i in 0 until rows.length()) {
-            val row = rows.getJSONObject(i)
-            val path = row.optString("storage_path")
-            if (path.isBlank()) continue
-            result += SocialMediaItem(row.optString("id"), row.optString("user_id"), path,
-                if (stories) row.optString("media_type") else "image", row.optString("caption"),
-                row.optString("created_at"), row.optString("expires_at").takeIf { it.isNotBlank() && it != "null" },
-                socialSignedUrl(path, story = stories))
+        // Private Storage URLs require signing. Sign small batches concurrently instead
+        // of making up to 200 sequential round trips before the stories screen can open.
+        val parsed = (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            val path = row.optString("storage_path").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            Triple(row, path, index)
         }
-        return result
+        return parsed.chunked(8).flatMap { batch ->
+            coroutineScope {
+                batch.map { (row, path, _) ->
+                    async {
+                        runCatching {
+                            SocialMediaItem(
+                                row.optString("id"), row.optString("user_id"), path,
+                                if (stories) row.optString("media_type") else "image",
+                                row.optString("caption"), row.optString("created_at"),
+                                row.optString("expires_at").takeIf { it.isNotBlank() && it != "null" },
+                                socialSignedUrl(path, story = stories)
+                            )
+                        }.getOrNull()
+                    }
+                }.awaitAll().filterNotNull()
+            }
+        }
     }
 
     suspend fun activeStories(): List<SocialMediaItem> {
