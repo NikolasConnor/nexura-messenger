@@ -4485,13 +4485,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
             Dialog(onDismissRequest = { if (!socialInteractionBusy) { selectedSocialStory = null; socialStoryQueue = emptyList() } }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     if (story.mediaType == "video") {
-                        Box(Modifier.fillMaxSize().background(Color(0xFF171326)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = "Воспроизвести видеоисторию", tint = Color.White, modifier = Modifier.size(72.dp).clickable {
-                                mediaViewerUri = Uri.parse(story.mediaUrl); mediaViewerType = "video"; mediaViewerMuted = storyMuted
-                                mediaViewerStoryNext = queue.getOrNull(storyIndex + 1)
-                                selectedSocialStory = null
-                            })
-                        }
+                        Box(Modifier.fillMaxSize().background(Color(0xFF171326)))
                     } else AsyncImage(model = story.mediaUrl, contentDescription = "История пользователя", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent, Color.Transparent, Color(0x99000000)))))
                     Row(Modifier.fillMaxSize()) {
@@ -4502,6 +4496,18 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             if (storyIndex < queue.lastIndex) { selectedSocialStory = queue[storyIndex + 1]; scope.launch { runCatching { socialStoryLikes = api.storyReaction(queue[storyIndex + 1].id) } } }
                             else { selectedSocialStory = null; socialStoryQueue = emptyList() }
                         })
+                    }
+                    // Keep the video launch control above the full-screen tap zones.
+                    if (story.mediaType == "video") {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = "Воспроизвести видеоисторию", tint = Color.White, modifier = Modifier.size(72.dp).clickable {
+                                mediaViewerUri = Uri.parse(story.mediaUrl)
+                                mediaViewerType = "video"
+                                mediaViewerMuted = storyMuted
+                                mediaViewerStoryNext = queue.getOrNull(storyIndex + 1)
+                                selectedSocialStory = null
+                            })
+                        }
                     }
                     Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         queue.forEachIndexed { index, _ ->
