@@ -20,7 +20,7 @@ Supabase project: `lyhzawblxcvpgpjrkspc`.
 The Android app uses the project's public/publishable key only. Never place a Supabase service-role key or LiveKit API secret in the Android app.
 
 ### LiveKit Cloud secrets
-
+Cloudflare site deployment trigger
 Configure these in Supabase Dashboard → Edge Functions → Secrets:
 
 - `LIVEKIT_URL`
