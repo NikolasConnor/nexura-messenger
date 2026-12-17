@@ -2272,8 +2272,9 @@ class NexuraApi(private val store: SessionStore, private val appContext: Context
             val path = row.optString("storage_path").takeIf { it.isNotBlank() } ?: return@mapNotNull null
             Triple(row, path, index)
         }
-        return parsed.chunked(8).flatMap { batch ->
-            coroutineScope {
+        val result = mutableListOf<SocialMediaItem>()
+        for (batch in parsed.chunked(8)) {
+            val signed = coroutineScope {
                 batch.map { (row, path, _) ->
                     async {
                         runCatching {
@@ -2286,9 +2287,11 @@ class NexuraApi(private val store: SessionStore, private val appContext: Context
                             )
                         }.getOrNull()
                     }
-                }.awaitAll().filterNotNull()
+                }.awaitAll()
             }
+            result += signed.filterNotNull()
         }
+        return result
     }
 
     suspend fun activeStories(): List<SocialMediaItem> {
