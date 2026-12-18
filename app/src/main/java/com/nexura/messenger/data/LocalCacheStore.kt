@@ -110,7 +110,8 @@ class LocalCacheStore(context: Context) : SQLiteOpenHelper(
                 .put("chatMode", chat.chatMode)
                 .put("archivedAt", chat.archivedAt)
                 .put("pinnedAt", chat.pinnedAt)
-                .put("mutedUntil", chat.mutedUntil))
+                .put("mutedUntil", chat.mutedUntil)
+                .put("peerOnline", chat.peerOnline))
         }
         runCatching { put(userId, "chats", array.toString()) }
     }
@@ -135,7 +136,8 @@ class LocalCacheStore(context: Context) : SQLiteOpenHelper(
                 chatMode = item.optString("chatMode").takeIf { it == "cloud" || it == "secret" } ?: "unknown",
                 archivedAt = item.optString("archivedAt").takeIf { it.isNotBlank() && it != "null" },
                 pinnedAt = item.optString("pinnedAt").takeIf { it.isNotBlank() && it != "null" },
-                mutedUntil = item.optString("mutedUntil").takeIf { it.isNotBlank() && it != "null" }
+                mutedUntil = item.optString("mutedUntil").takeIf { it.isNotBlank() && it != "null" },
+                peerOnline = item.optBoolean("peerOnline")
             )
         }
         }.getOrDefault(emptyList())
