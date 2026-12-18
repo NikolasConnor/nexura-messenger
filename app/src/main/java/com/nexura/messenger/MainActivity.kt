@@ -774,6 +774,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
 
     val visibleChats = chats
         .filter { it.title.contains(chatFilter, ignoreCase = true) }
+        .filter { if (chatListFilter == "archive") it.archivedAt != null else it.archivedAt == null }
         .filter {
             when (chatListFilter) {
                 "unread" -> it.unreadCount > 0
@@ -781,7 +782,13 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                 else -> true
             }
         }
-        .sortedWith(compareByDescending<ChatItem> { it.title == "⭐ Избранное" }.thenByDescending { favoriteChatIds.contains(it.id) }.thenByDescending { it.updated.orEmpty() })
+        .sortedWith(
+            compareByDescending<ChatItem> { it.title == "⭐ Избранное" }
+                .thenByDescending { it.pinnedAt != null }
+                .thenByDescending { it.pinnedAt.orEmpty() }
+                .thenByDescending { favoriteChatIds.contains(it.id) }
+                .thenByDescending { it.updated.orEmpty() }
+        )
 
     fun loadChats() {
         scope.launch {
@@ -2596,7 +2603,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         if (homeTab == "chats") {
                         Spacer(Modifier.height(4.dp))
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            listOf("all" to "Все", "unread" to "Непрочитанные", "favorites" to "Избранное").forEach { (key, label) ->
+                            listOf("all" to "Все", "unread" to "Непрочитанные", "favorites" to "Избранное", "archive" to "Архив").forEach { (key, label) ->
                                 val active = chatListFilter == key
                                 Box(Modifier.clip(RoundedCornerShape(13.dp)).background(if (active) Surface2 else Color.Transparent)
                                     .border(1.dp, if (active) Surface2 else SecondaryText.copy(alpha = 0.72f), RoundedCornerShape(13.dp))
@@ -2625,6 +2632,35 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 items(visibleChats, key = { it.id }) { chat ->
                                     Row(
                                         Modifier.fillMaxWidth().padding(vertical = 1.dp)
+                                            .pointerInput(chat.id, chat.archivedAt, chat.pinnedAt) {
+                                                var dragDistance = 0f
+                                                detectHorizontalDragGestures(
+                                                    onHorizontalDrag = { change, dragAmount ->
+                                                        dragDistance = (dragDistance + dragAmount).coerceIn(-140f, 140f)
+                                                        change.consume()
+                                                    },
+                                                    onDragEnd = {
+                                                        val completedDrag = dragDistance
+                                                        dragDistance = 0f
+                                                        if (completedDrag < -84f || completedDrag > 84f) {
+                                                            scope.launch {
+                                                                try {
+                                                                    if (chatListFilter == "archive" && completedDrag > 84f) {
+                                                                        api.setConversationArchived(chat.id, false)
+                                                                    } else if (completedDrag < -84f) {
+                                                                        api.setConversationArchived(chat.id, true)
+                                                                    } else {
+                                                                        api.setConversationPinned(chat.id, chat.pinnedAt == null)
+                                                                    }
+                                                                    loadChats()
+                                                                } catch (e: Exception) {
+                                                                    error = e.message ?: "Не удалось изменить настройки чата"
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                )
+                                            }
                                             .clip(RoundedCornerShape(12.dp))
                                             .clickable { openChat(chat) }
                                             .padding(start = 2.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
@@ -2634,6 +2670,10 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         Column(Modifier.weight(1f).padding(start = 12.dp, end = 5.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(chat.title, color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                                                if (chat.pinnedAt != null) Text("Закреплён", color = Accent, fontSize = 10.sp, modifier = Modifier.padding(end = 6.dp))
+                                                if (chat.mutedUntil?.let { runCatching { java.time.Instant.parse(it).isAfter(java.time.Instant.now()) }.getOrDefault(false) } == true) {
+                                                    Icon(Icons.Default.VolumeOff, contentDescription = "Без звука", tint = SecondaryText, modifier = Modifier.size(14.dp).padding(end = 4.dp))
+                                                }
                                                 if (chat.updated != null) {
                                                     Text(chatTimeLabel(chat.updated), color = if (chat.unreadCount > 0) Accent else SecondaryText, fontSize = 11.sp)
                                                 }
