@@ -107,7 +107,10 @@ class LocalCacheStore(context: Context) : SQLiteOpenHelper(
                 .put("unread", chat.unreadCount)
                 .put("avatar", chat.avatar)
                 .put("peer", chat.peerUserId)
-                .put("chatMode", chat.chatMode))
+                .put("chatMode", chat.chatMode)
+                .put("archivedAt", chat.archivedAt)
+                .put("pinnedAt", chat.pinnedAt)
+                .put("mutedUntil", chat.mutedUntil))
         }
         runCatching { put(userId, "chats", array.toString()) }
     }
@@ -129,7 +132,10 @@ class LocalCacheStore(context: Context) : SQLiteOpenHelper(
                 avatar = item.optString("avatar", "🙂"),
                 peerUserId = item.optString("peer").takeIf { it.isNotBlank() && it != "null" },
                 // Old cache entries have no mode. Resolve them from the server instead of guessing.
-                chatMode = item.optString("chatMode").takeIf { it == "cloud" || it == "secret" } ?: "unknown"
+                chatMode = item.optString("chatMode").takeIf { it == "cloud" || it == "secret" } ?: "unknown",
+                archivedAt = item.optString("archivedAt").takeIf { it.isNotBlank() && it != "null" },
+                pinnedAt = item.optString("pinnedAt").takeIf { it.isNotBlank() && it != "null" },
+                mutedUntil = item.optString("mutedUntil").takeIf { it.isNotBlank() && it != "null" }
             )
         }
         }.getOrDefault(emptyList())
