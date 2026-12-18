@@ -13,7 +13,7 @@ on:
       - ".github/workflows/android-debug-apk.yml"
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: nexura-media-test-${{ github.ref }}
   cancel-in-progress: true
@@ -55,10 +55,25 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           unzip -l "$APK" | grep -E 'lib/(arm64-v8a|armeabi-v7a|x86_64)/libnexura_e2ee_jni.so'
-      - name: Upload clearly marked test APK
+      - name: Upload clearly marked test APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: "NEXURA v0.8.0 — REDESIGN QA APK"
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish direct APK download to GitHub Pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="qa-v0.8.0-${GITHUB_RUN_ID}"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          cp "$APK" "Nexura-v0.8.0-qa-${GITHUB_RUN_NUMBER}.apk"
+          gh release create "$TAG" "Nexura-v0.8.0-qa-${GITHUB_RUN_NUMBER}.apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Nexura v0.8.0 QA #${GITHUB_RUN_NUMBER}" \
+            --notes "Автоматическая тестовая APK-сборка. Ветка: ${GITHUB_REF_NAME}. Commit: ${GITHUB_SHA}. Workflow run: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}."
