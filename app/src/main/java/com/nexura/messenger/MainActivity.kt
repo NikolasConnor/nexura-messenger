@@ -113,6 +113,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -272,6 +273,9 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var contactsError by remember { mutableStateOf("") }
     var chatFilter by remember { mutableStateOf("") }
     var chatListFilter by remember { mutableStateOf("all") }
+    var chatSortMode by remember { mutableStateOf("date") }
+    var chatSortMenuExpanded by remember { mutableStateOf(false) }
+    var refreshingChats by remember { mutableStateOf(false) }
     val favoriteChatIds = remember(store.userId) {
         val prefs = context.getSharedPreferences("nexura_chat_prefs_${store.userId.orEmpty()}", 0)
         mutableStateListOf<String>().apply { addAll(prefs.getStringSet("favorite_chat_ids", emptySet()).orEmpty()) }
@@ -787,11 +791,20 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                 .thenByDescending { it.pinnedAt != null }
                 .thenByDescending { it.pinnedAt.orEmpty() }
                 .thenByDescending { favoriteChatIds.contains(it.id) }
-                .thenByDescending { it.updated.orEmpty() }
+                .thenBy {
+                    when (chatSortMode) {
+                        "name" -> it.title.lowercase()
+                        "unread" -> (999999 - it.unreadCount).toString().padStart(6, '0')
+                        else -> ""
+                    }
+                }
+                .thenByDescending { if (chatSortMode == "date") it.updated.orEmpty() else "" }
+                .thenByDescending { if (chatSortMode == "unread") it.unreadCount else 0 }
         )
 
-    fun loadChats() {
+    fun loadChats(refresh: Boolean = false) {
         scope.launch {
+            if (refresh) refreshingChats = true
             busy = true
             try {
                 val latestChats = api.chats()
@@ -815,7 +828,10 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                 error = ""
             } catch (e: Exception) {
                 error = e.message ?: "Не удалось загрузить чаты"
-            } finally { busy = false }
+            } finally {
+                busy = false
+                refreshingChats = false
+            }
         }
     }
 
@@ -2613,6 +2629,33 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 }
                             }
                         }
+                        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Сортировка", color = SecondaryText, fontSize = 12.sp)
+                            Spacer(Modifier.width(8.dp))
+                            Box {
+                                TextButton(onClick = { chatSortMenuExpanded = true }) {
+                                    Text(
+                                        when (chatSortMode) { "name" -> "По имени"; "unread" -> "Непрочитанные"; else -> "По дате" },
+                                        color = Accent, fontSize = 12.sp
+                                    )
+                                    Icon(Icons.Default.ArrowForward, null, tint = Accent, modifier = Modifier.size(14.dp))
+                                }
+                                DropdownMenu(expanded = chatSortMenuExpanded, onDismissRequest = { chatSortMenuExpanded = false }) {
+                                    listOf("date" to "По дате", "name" to "По имени", "unread" to "По непрочитанным").forEach { (key, label) ->
+                                        DropdownMenuItem(
+                                            text = { Text(label) },
+                                            onClick = { chatSortMode = key; chatSortMenuExpanded = false }
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { loadChats(refresh = true) }, enabled = !refreshingChats) {
+                                Icon(Icons.Default.Refresh, null, tint = SecondaryText, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Обновить", color = SecondaryText, fontSize = 12.sp)
+                            }
+                        }
                         if (error.isNotBlank()) Text(error, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
                         if (visibleChats.isEmpty()) {
                             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -2628,7 +2671,12 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 }
                             }
                         } else {
-                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
+                            PullToRefreshBox(
+                                isRefreshing = refreshingChats,
+                                onRefresh = { loadChats(refresh = true) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
                                 items(visibleChats, key = { it.id }) { chat ->
                                     Row(
                                         Modifier.fillMaxWidth().padding(vertical = 1.dp)
@@ -2707,6 +2755,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         )
                                     }
                                 }
+                            }
                             }
                         }
                         }
