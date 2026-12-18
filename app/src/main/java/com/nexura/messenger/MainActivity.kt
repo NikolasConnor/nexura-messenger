@@ -2714,7 +2714,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                             .padding(start = 2.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        ChatListAvatar(chat.title, chat.avatar, chat.kind == "group", chat.unreadCount > 0)
+                                        ChatListAvatar(chat.title, chat.avatar, chat.kind == "group", chat.unreadCount > 0, chat.peerOnline)
                                         Column(Modifier.weight(1f).padding(start = 12.dp, end = 5.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(chat.title, color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
@@ -5898,7 +5898,7 @@ private fun AnimatedReactionChip(emoji: String, count: Int, selected: Boolean, o
 }
 
 @Composable
-private fun ChatListAvatar(name: String, avatar: String?, isGroup: Boolean, hasUnread: Boolean) {
+private fun ChatListAvatar(name: String, avatar: String?, isGroup: Boolean, hasUnread: Boolean, isOnline: Boolean = false) {
     val imageUrl = avatar?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
     val emoji = avatar?.takeIf { it.isNotBlank() && imageUrl == null && it != "null" }
         ?: name.takeIf { it in listOf("🙂", "😎", "🦊", "🐼", "🐸", "🐱", "🚀", "🌙") }
@@ -5936,6 +5936,12 @@ private fun ChatListAvatar(name: String, avatar: String?, isGroup: Boolean, hasU
                     Text(name.trim().firstOrNull()?.uppercase() ?: "N", color = MainText, fontWeight = FontWeight.Bold, fontSize = 19.sp)
                 }
             }
+        }
+        if (isOnline && !isGroup) {
+            Box(
+                Modifier.align(Alignment.TopEnd).size(13.dp).clip(CircleShape)
+                    .background(Success).border(2.dp, Bg, CircleShape)
+            )
         }
         AnimatedVisibility(
             visible = hasUnread,
