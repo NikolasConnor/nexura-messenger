@@ -3682,6 +3682,39 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                     Text("👋", fontSize = 28.sp)
                                 }
                             }
+                            // The composer is part of the chat layout, not the message list.
+                            // Keep it visible even when the conversation has no messages yet.
+                            Row(
+                                Modifier.fillMaxWidth().navigationBarsPadding()
+                                    .background(Surface1).padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = draft,
+                                    onValueChange = { draft = it; chatDrafts[chat.id] = it },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 96.dp),
+                                    placeholder = { Text("Сообщение", color = SecondaryText) },
+                                    minLines = 1,
+                                    maxLines = 3,
+                                    shape = RoundedCornerShape(24.dp),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                    keyboardActions = KeyboardActions(onSend = {
+                                        val text = draft.trim()
+                                        if (text.isNotEmpty()) sendSecureMessage(chat, text, replyTarget?.id)
+                                    }),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = MainText, unfocusedTextColor = MainText,
+                                        cursorColor = Accent, focusedContainerColor = Surface2,
+                                        unfocusedContainerColor = Surface2,
+                                        focusedBorderColor = Accent, unfocusedBorderColor = Surface2
+                                    )
+                                )
+                                IconButton(
+                                    onClick = { val text = draft.trim(); if (text.isNotEmpty()) sendSecureMessage(chat, text, replyTarget?.id) },
+                                    enabled = draft.isNotBlank(),
+                                    modifier = Modifier.size(48.dp)
+                                ) { Icon(Icons.Default.Send, "Отправить сообщение", tint = if (draft.isNotBlank()) Accent else SecondaryText) }
+                            }
                         } else {
                             if (visibleMessages.isEmpty()) {
                                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -4485,7 +4518,23 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
             Dialog(onDismissRequest = { if (!socialInteractionBusy) { selectedSocialStory = null; socialStoryQueue = emptyList() } }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     if (story.mediaType == "video") {
-                        Box(Modifier.fillMaxSize().background(Color(0xFF171326)))
+                        NexuraVideoPlayer(
+                            uri = Uri.parse(story.mediaUrl),
+                            initialMuted = storyMuted,
+                            externalMuted = storyMuted,
+                            storyMode = true,
+                            onClose = { selectedSocialStory = null; socialStoryQueue = emptyList() },
+                            onEnded = {
+                                if (storyIndex < queue.lastIndex) {
+                                    val nextStory = queue[storyIndex + 1]
+                                    selectedSocialStory = nextStory
+                                    scope.launch { runCatching { socialStoryLikes = api.storyReaction(nextStory.id) } }
+                                } else {
+                                    selectedSocialStory = null
+                                    socialStoryQueue = emptyList()
+                                }
+                            }
+                        )
                     } else AsyncImage(model = story.mediaUrl, contentDescription = "История пользователя", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent, Color.Transparent, Color(0x99000000)))))
                     Row(Modifier.fillMaxSize()) {
@@ -4496,18 +4545,6 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                             if (storyIndex < queue.lastIndex) { selectedSocialStory = queue[storyIndex + 1]; scope.launch { runCatching { socialStoryLikes = api.storyReaction(queue[storyIndex + 1].id) } } }
                             else { selectedSocialStory = null; socialStoryQueue = emptyList() }
                         })
-                    }
-                    // Keep the video launch control above the full-screen tap zones.
-                    if (story.mediaType == "video") {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = "Воспроизвести видеоисторию", tint = Color.White, modifier = Modifier.size(72.dp).clickable {
-                                mediaViewerUri = Uri.parse(story.mediaUrl)
-                                mediaViewerType = "video"
-                                mediaViewerMuted = storyMuted
-                                mediaViewerStoryNext = queue.getOrNull(storyIndex + 1)
-                                selectedSocialStory = null
-                            })
-                        }
                     }
                     Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         queue.forEachIndexed { index, _ ->
@@ -4711,7 +4748,14 @@ private fun isVideoCover(value: String): Boolean =
     value.substringBefore("?").lowercase().let { it.endsWith(".mp4") || it.endsWith(".webm") || it.endsWith(".mov") || it.endsWith(".m4v") }
 
 @Composable
-private fun NexuraVideoPlayer(uri: Uri, initialMuted: Boolean = false, onClose: () -> Unit, onEnded: (() -> Unit)? = null) {
+private fun NexuraVideoPlayer(
+    uri: Uri,
+    initialMuted: Boolean = false,
+    externalMuted: Boolean? = null,
+    storyMode: Boolean = false,
+    onClose: () -> Unit,
+    onEnded: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var playbackError by remember(uri) { mutableStateOf<String?>(null) }
@@ -4761,6 +4805,9 @@ private fun NexuraVideoPlayer(uri: Uri, initialMuted: Boolean = false, onClose: 
             player.release()
         }
     }
+    LaunchedEffect(externalMuted, player) {
+        if (externalMuted != null) player.volume = if (externalMuted) 0f else 1f
+    }
     LaunchedEffect(player) {
         while (true) {
             if (!dragging) position = player.currentPosition.coerceAtLeast(0L)
@@ -4783,8 +4830,10 @@ private fun NexuraVideoPlayer(uri: Uri, initialMuted: Boolean = false, onClose: 
                 setKeepContentOnPlayerReset(true)
             }
         }, update = { view -> if (view.player !== player) view.player = player }, modifier = Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().clickable { showControls = !showControls })
-        AnimatedVisibility(visible = showControls, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+        if (!storyMode) {
+            Box(Modifier.fillMaxSize().clickable { showControls = !showControls })
+        }
+        if (!storyMode) AnimatedVisibility(visible = showControls, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().height(100.dp).align(Alignment.TopCenter).statusBarsPadding().background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent))))
                 Row(Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(start = 12.dp, top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
