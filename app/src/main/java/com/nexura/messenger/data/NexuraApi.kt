@@ -26,7 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-data class ChatItem(val id: String, val title: String, val kind: String, val updated: String?, val unreadCount: Int = 0, val avatar: String = "🙂", val peerUserId: String? = null, val chatMode: String = "cloud")
+data class ChatItem(val id: String, val title: String, val kind: String, val updated: String?, val unreadCount: Int = 0, val avatar: String = "🙂", val peerUserId: String? = null, val chatMode: String = "cloud", val archivedAt: String? = null, val pinnedAt: String? = null, val mutedUntil: String? = null)
 data class MessageReaction(val emoji: String, val count: Int, val selectedByMe: Boolean)
 data class SocialMediaItem(
     val id: String, val userId: String, val storagePath: String, val mediaType: String,
@@ -390,7 +390,7 @@ class NexuraApi(private val store: SessionStore, private val appContext: Context
         val (membershipJson, unreadJson) = coroutineScope {
             val memberships = async {
                 call(
-                    "/rest/v1/conversation_members?select=conversation_id," +
+                    "/rest/v1/conversation_members?select=conversation_id,muted_until,conversation_user_settings(archived_at,pinned_at)," +
                         "conversations(id,kind,title,last_message_at,chat_mode,conversation_members(user_id,profiles(id,display_name,username,avatar_url)))" +
                         "&user_id=eq.$uid&order=joined_at.desc" +
                         "&conversations.conversation_members.user_id=neq.$uid"
@@ -441,10 +441,41 @@ class NexuraApi(private val store: SessionStore, private val appContext: Context
                 unreadCount = unreadByChat[id] ?: 0,
                 avatar = avatar,
                 peerUserId = peerId,
-                chatMode = conversation.optString("chat_mode").takeIf { it == "cloud" || it == "secret" } ?: "secret"
+                chatMode = conversation.optString("chat_mode").takeIf { it == "cloud" || it == "secret" } ?: "secret",
+                archivedAt = membership.optJSONArray("conversation_user_settings")?.optJSONObject(0)?.optString("archived_at")?.takeIf { it.isNotBlank() && it != "null" },
+                pinnedAt = membership.optJSONArray("conversation_user_settings")?.optJSONObject(0)?.optString("pinned_at")?.takeIf { it.isNotBlank() && it != "null" },
+                mutedUntil = membership.optString("muted_until").takeIf { it.isNotBlank() && it != "null" }
             )
         }
     }
+    suspend fun setConversationArchived(conversationId: String, archived: Boolean) {
+        val uid = store.userId ?: throw IOException("Требуется авторизация")
+        val body = JSONObject()
+            .put("user_id", uid)
+            .put("conversation_id", normalizeUuid(conversationId))
+            .put("archived_at", if (archived) java.time.Instant.now().toString() else JSONObject.NULL)
+        call(
+            "/rest/v1/conversation_user_settings?on_conflict=user_id,conversation_id",
+            "POST",
+            body.toString(),
+            prefer = "resolution=merge-duplicates,return=minimal"
+        )
+    }
+
+    suspend fun setConversationPinned(conversationId: String, pinned: Boolean) {
+        val uid = store.userId ?: throw IOException("Требуется авторизация")
+        val body = JSONObject()
+            .put("user_id", uid)
+            .put("conversation_id", normalizeUuid(conversationId))
+            .put("pinned_at", if (pinned) java.time.Instant.now().toString() else JSONObject.NULL)
+        call(
+            "/rest/v1/conversation_user_settings?on_conflict=user_id,conversation_id",
+            "POST",
+            body.toString(),
+            prefer = "resolution=merge-duplicates,return=minimal"
+        )
+    }
+
     private suspend fun encryptCloudHistory(conversationId: String, messageId: String, plaintext: String): String {
         val response = JSONObject(call(
             "/functions/v1/cloud-history",
