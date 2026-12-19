@@ -50,9 +50,26 @@ object AudioTranscriber {
             "content" -> {
                 val copied = File.createTempFile("nexura-transcribe-", ".audio", app.cacheDir)
                 temporaryAudio = copied
-                app.contentResolver.openInputStream(uri)?.use { input ->
-                    copied.outputStream().buffered().use { output -> input.copyTo(output) }
-                } ?: throw IOException("Не удалось прочитать голосовое сообщение")
+                try {
+                    app.contentResolver.openInputStream(uri)?.use { input ->
+                        copied.outputStream().buffered().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                total += read
+                                if (total > MAX_AUDIO_BYTES) {
+                                    throw IOException("Голосовое сообщение превышает лимит расшифровки 25 МБ")
+                                }
+                                output.write(buffer, 0, read)
+                            }
+                        }
+                    } ?: throw IOException("Не удалось прочитать голосовое сообщение")
+                } catch (error: Exception) {
+                    copied.delete()
+                    throw error
+                }
                 copied
             }
             else -> throw IOException("Формат источника голосового сообщения не поддерживается")
@@ -104,34 +121,54 @@ object AudioTranscriber {
         if (!staging.mkdirs()) throw IOException("Не удалось подготовить распаковку модели")
 
         try {
-            val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 25_000
-                readTimeout = 90_000
-                instanceFollowRedirects = true
-            }
-            try {
-                val status = connection.responseCode
-                if (status !in 200..299) throw IOException("Не удалось загрузить модель распознавания (HTTP $status)")
-                if (connection.contentLengthLong > MAX_ARCHIVE_BYTES) {
-                    throw IOException("Архив языковой модели имеет неожиданный размер")
+            var downloadError: Exception? = null
+            var downloaded = false
+            for (attempt in 1..3) {
+                archive.delete()
+                val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 30_000
+                    readTimeout = 180_000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "Nexura-Messenger/0.8")
+                    useCaches = false
                 }
-                connection.inputStream.use { input ->
-                    BufferedInputStream(input).use { source ->
-                        BufferedOutputStream(FileOutputStream(archive)).use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            var total = 0L
-                            while (true) {
-                                val read = source.read(buffer)
-                                if (read < 0) break
-                                total += read
-                                if (total > MAX_ARCHIVE_BYTES) throw IOException("Архив языковой модели слишком большой")
-                                output.write(buffer, 0, read)
+                try {
+                    val status = connection.responseCode
+                    if (status !in 200..299) throw IOException("Не удалось загрузить модель распознавания (HTTP $status)")
+                    if (connection.contentLengthLong > MAX_ARCHIVE_BYTES) {
+                        throw IOException("Архив языковой модели имеет неожиданный размер")
+                    }
+                    connection.inputStream.use { input ->
+                        BufferedInputStream(input).use { source ->
+                            BufferedOutputStream(FileOutputStream(archive)).use { output ->
+                                val buffer = ByteArray(64 * 1024)
+                                var total = 0L
+                                while (true) {
+                                    val read = source.read(buffer)
+                                    if (read < 0) break
+                                    total += read
+                                    if (total > MAX_ARCHIVE_BYTES) throw IOException("Архив языковой модели слишком большой")
+                                    output.write(buffer, 0, read)
+                                }
                             }
                         }
                     }
+                    if (archive.length() <= 0L) throw IOException("Сервер вернул пустую модель распознавания")
+                    downloaded = true
+                    break
+                } catch (error: Exception) {
+                    downloadError = error
+                    archive.delete()
+                    if (attempt < 3) Thread.sleep(1_000L * attempt)
+                } finally {
+                    connection.disconnect()
                 }
-            } finally {
-                connection.disconnect()
+            }
+            if (!downloaded) {
+                throw IOException(
+                    "Не удалось скачать русскую модель распознавания после 3 попыток. Проверьте подключение к интернету и повторите.",
+                    downloadError
+                )
             }
 
             var extractedBytes = 0L

@@ -4,6 +4,7 @@ import android.net.Uri
 import android.content.Context
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -25,7 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-data class ChatItem(val id: String, val title: String, val kind: String, val updated: String?, val unreadCount: Int = 0, val avatar: String = "🙂", val peerUserId: String? = null, val chatMode: String = "cloud")
+data class ChatItem(val id: String, val title: String, val kind: String, val updated: String?, val unreadCount: Int = 0, val avatar: String = "🙂", val peerUserId: String? = null, val chatMode: String = "cloud", val archivedAt: String? = null, val pinnedAt: String? = null, val mutedUntil: String? = null, val peerOnline: Boolean = false)
 data class MessageReaction(val emoji: String, val count: Int, val selectedByMe: Boolean)
 data class SocialMediaItem(
     val id: String, val userId: String, val storagePath: String, val mediaType: String,
@@ -386,17 +387,18 @@ class NexuraApi(private val store: SessionStore, private val appContext: Context
         // Fetch the conversation list, peer profiles and unread counters in two
         // requests instead of four serial round trips. PostgREST embeds the peer
         // membership and profile through the declared foreign keys.
-        val (membershipJson, unreadJson) = coroutineScope {
+        val (membershipJson, unreadJson, presenceJson) = coroutineScope {
             val memberships = async {
                 call(
-                    "/rest/v1/conversation_members?select=conversation_id," +
+                    "/rest/v1/conversation_members?select=conversation_id,muted_until,conversation_user_settings(archived_at,pinned_at)," +
                         "conversations(id,kind,title,last_message_at,chat_mode,conversation_members(user_id,profiles(id,display_name,username,avatar_url)))" +
                         "&user_id=eq.$uid&order=joined_at.desc" +
                         "&conversations.conversation_members.user_id=neq.$uid"
                 )
             }
             val unread = async { call("/rest/v1/rpc/get_my_unread_counts", "POST", "{}") }
-            memberships.await() to unread.await()
+            val presence = async { call("/rest/v1/rpc/get_my_direct_chat_presence", "POST", "{}") }
+            Triple(memberships.await(), unread.await(), presence.await())
         }
 
         val unreadRows = JSONArray(unreadJson)
@@ -405,6 +407,16 @@ class NexuraApi(private val store: SessionStore, private val appContext: Context
             val row = unreadRows.optJSONObject(i) ?: continue
             val id = row.optString("conversation_id")
             if (id.isNotBlank() && id != "null") unreadByChat[id] = row.optInt("unread_count")
+        }
+
+        val onlineByConversation = mutableMapOf<String, Boolean>()
+        val presenceRows = JSONArray(presenceJson)
+        for (i in 0 until presenceRows.length()) {
+            val row = presenceRows.optJSONObject(i) ?: continue
+            val conversationId = row.optString("conversation_id")
+            if (conversationId.isNotBlank() && conversationId != "null") {
+                onlineByConversation[conversationId] = row.optBoolean("is_visible") && row.optBoolean("is_online")
+            }
         }
 
         val raw = JSONArray(membershipJson)
@@ -440,10 +452,42 @@ class NexuraApi(private val store: SessionStore, private val appContext: Context
                 unreadCount = unreadByChat[id] ?: 0,
                 avatar = avatar,
                 peerUserId = peerId,
-                chatMode = conversation.optString("chat_mode").takeIf { it == "cloud" || it == "secret" } ?: "secret"
+                chatMode = conversation.optString("chat_mode").takeIf { it == "cloud" || it == "secret" } ?: "secret",
+                archivedAt = membership.optJSONArray("conversation_user_settings")?.optJSONObject(0)?.optString("archived_at")?.takeIf { it.isNotBlank() && it != "null" },
+                pinnedAt = membership.optJSONArray("conversation_user_settings")?.optJSONObject(0)?.optString("pinned_at")?.takeIf { it.isNotBlank() && it != "null" },
+                mutedUntil = membership.optString("muted_until").takeIf { it.isNotBlank() && it != "null" },
+                peerOnline = onlineByConversation[id] == true
             )
         }
     }
+    suspend fun setConversationArchived(conversationId: String, archived: Boolean) {
+        val uid = store.userId ?: throw IOException("Требуется авторизация")
+        val body = JSONObject()
+            .put("user_id", uid)
+            .put("conversation_id", normalizeUuid(conversationId))
+            .put("archived_at", if (archived) java.time.Instant.now().toString() else JSONObject.NULL)
+        call(
+            "/rest/v1/conversation_user_settings?on_conflict=user_id,conversation_id",
+            "POST",
+            body.toString(),
+            prefer = "resolution=merge-duplicates,return=minimal"
+        )
+    }
+
+    suspend fun setConversationPinned(conversationId: String, pinned: Boolean) {
+        val uid = store.userId ?: throw IOException("Требуется авторизация")
+        val body = JSONObject()
+            .put("user_id", uid)
+            .put("conversation_id", normalizeUuid(conversationId))
+            .put("pinned_at", if (pinned) java.time.Instant.now().toString() else JSONObject.NULL)
+        call(
+            "/rest/v1/conversation_user_settings?on_conflict=user_id,conversation_id",
+            "POST",
+            body.toString(),
+            prefer = "resolution=merge-duplicates,return=minimal"
+        )
+    }
+
     private suspend fun encryptCloudHistory(conversationId: String, messageId: String, plaintext: String): String {
         val response = JSONObject(call(
             "/functions/v1/cloud-history",
@@ -2060,6 +2104,11 @@ class NexuraApi(private val store: SessionStore, private val appContext: Context
         throw IOException("Открытая загрузка медиа отключена. Используйте E2EE.")
     }
 
+    suspend fun currentUserEmail(): String {
+        val user = JSONObject(call("/auth/v1/user", auth = true))
+        return user.optString("email").trim()
+    }
+
     suspend fun myProfile(): UserProfile {
         val uid = store.userId ?: throw IOException("Сессия истекла")
         val raw = JSONArray(call("/rest/v1/profiles?select=id,display_name,username,avatar_url,bio,age,banner_url&id=eq.$uid&limit=1"))
@@ -2259,15 +2308,31 @@ class NexuraApi(private val store: SessionStore, private val appContext: Context
     }
 
     private suspend fun parseSocialRows(rows: JSONArray, stories: Boolean): List<SocialMediaItem> {
+        // Private Storage URLs require signing. Sign small batches concurrently instead
+        // of making up to 200 sequential round trips before the stories screen can open.
+        val parsed = (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            val path = row.optString("storage_path").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            Triple(row, path, index)
+        }
         val result = mutableListOf<SocialMediaItem>()
-        for (i in 0 until rows.length()) {
-            val row = rows.getJSONObject(i)
-            val path = row.optString("storage_path")
-            if (path.isBlank()) continue
-            result += SocialMediaItem(row.optString("id"), row.optString("user_id"), path,
-                if (stories) row.optString("media_type") else "image", row.optString("caption"),
-                row.optString("created_at"), row.optString("expires_at").takeIf { it.isNotBlank() && it != "null" },
-                socialSignedUrl(path, story = stories))
+        for (batch in parsed.chunked(8)) {
+            val signed = coroutineScope {
+                batch.map { (row, path, _) ->
+                    async {
+                        runCatching {
+                            SocialMediaItem(
+                                row.optString("id"), row.optString("user_id"), path,
+                                if (stories) row.optString("media_type") else "image",
+                                row.optString("caption"), row.optString("created_at"),
+                                row.optString("expires_at").takeIf { it.isNotBlank() && it != "null" },
+                                socialSignedUrl(path, story = stories)
+                            )
+                        }.getOrNull()
+                    }
+                }.awaitAll()
+            }
+            result += signed.filterNotNull()
         }
         return result
     }
