@@ -2,9 +2,10 @@
 
 use keyring::{Entry, Error as KeyringError};
 
-// Windows Credential Manager limits a generic credential blob to 2560 bytes.
-// Keep each piece comfortably below that limit; Supabase session JSON can be larger.
-const MAX_CHUNK_BYTES: usize = 1800;
+// Windows Credential Manager stores password data as UTF-16 and has a 2560-byte
+// credential-blob limit. Keep each chunk to 1000 UTF-16 code units (at most 2000
+// bytes), leaving headroom for the platform backend. Supabase sessions can be larger.
+const MAX_CHUNK_UTF16_UNITS: usize = 1000;
 
 fn entry(key: &str) -> Result<Entry, String> {
     Entry::new("com.nexura.messenger.desktop", key).map_err(|error| error.to_string())
@@ -28,16 +29,16 @@ fn delete_password(key: &str) -> Result<(), String> {
 fn split_utf8(value: &str) -> Vec<String> {
     let mut chunks = Vec::new();
     let mut current = String::new();
-    let mut current_bytes = 0;
+    let mut current_utf16_units = 0;
 
     for character in value.chars() {
-        let size = character.len_utf8();
-        if current_bytes + size > MAX_CHUNK_BYTES && !current.is_empty() {
+        let units = character.len_utf16();
+        if current_utf16_units + units > MAX_CHUNK_UTF16_UNITS && !current.is_empty() {
             chunks.push(std::mem::take(&mut current));
-            current_bytes = 0;
+            current_utf16_units = 0;
         }
         current.push(character);
-        current_bytes += size;
+        current_utf16_units += units;
     }
 
     if !current.is_empty() {
@@ -135,4 +136,28 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Nexura Messenger");
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::{split_utf8, MAX_CHUNK_UTF16_UNITS};
+
+    #[test]
+    fn chunks_ascii_below_windows_utf16_limit() {
+        let value = "a".repeat(12_345);
+        let chunks = split_utf8(&value);
+        assert!(chunks.len() > 1);
+        assert!(chunks.iter().all(|chunk| chunk.encode_utf16().count() <= MAX_CHUNK_UTF16_UNITS));
+        assert_eq!(chunks.concat(), value);
+    }
+
+    #[test]
+    fn chunks_non_bmp_characters_without_splitting_surrogates() {
+        let value = "🦊".repeat(3_001);
+        let chunks = split_utf8(&value);
+        assert!(chunks.len() > 1);
+        assert!(chunks.iter().all(|chunk| chunk.encode_utf16().count() <= MAX_CHUNK_UTF16_UNITS));
+        assert_eq!(chunks.concat(), value);
+    }
 }
