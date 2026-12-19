@@ -4116,7 +4116,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                 Text(msg.content, color = MainText, fontSize = 15.sp, lineHeight = 21.sp)
                                             }
                                             Row(
-                                                Modifier.fillMaxWidth().padding(top = 5.dp),
+                                                Modifier.align(Alignment.End).padding(top = 5.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.End
                                             ) {
