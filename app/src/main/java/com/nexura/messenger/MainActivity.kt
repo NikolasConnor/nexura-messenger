@@ -4367,17 +4367,22 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     listOf("❤️", "👍", "😂", "😮", "😢", "🔥").forEach { emoji ->
-                                                        AnimatedReactionPickerItem(emoji = emoji) {
-                                                            reactionPickerFor = null
-                                                            scope.launch {
-                                                                try {
-                                                                    api.toggleMessageReaction(chat.id, msg.id, emoji)
-                                                                    messageReactions = api.messageReactions(chat.id)
-                                                                } catch (e: Exception) {
-                                                                    error = e.message ?: "Не удалось поставить реакцию"
+                                                        AnimatedReactionPickerItem(
+                                                            emoji = emoji,
+                                                            animationEnabled = motionEnabled,
+                                                            durationMs = motionDuration,
+                                                            onClick = {
+                                                                reactionPickerFor = null
+                                                                scope.launch {
+                                                                    try {
+                                                                        api.toggleMessageReaction(chat.id, msg.id, emoji)
+                                                                        messageReactions = api.messageReactions(chat.id)
+                                                                    } catch (e: Exception) {
+                                                                        error = e.message ?: "Не удалось поставить реакцию"
+                                                                    }
                                                                 }
                                                             }
-                                                        }
+                                                        )
                                                     }
                                                 }
                                             }
