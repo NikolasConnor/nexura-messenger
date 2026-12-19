@@ -2680,32 +2680,41 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                 items(visibleChats, key = { it.id }) { chat ->
                                     Row(
                                         Modifier.fillMaxWidth().padding(vertical = 1.dp)
-                                            .pointerInput(chat.id, chat.archivedAt, chat.pinnedAt) {
+                                            .pointerInput(chat.id, chat.archivedAt, chat.pinnedAt, chatListFilter) {
                                                 var dragDistance = 0f
+                                                val swipeThreshold = 64.dp.toPx()
                                                 detectHorizontalDragGestures(
+                                                    onDragStart = {
+                                                        // A new gesture must never inherit distance from a cancelled one.
+                                                        dragDistance = 0f
+                                                    },
                                                     onHorizontalDrag = { change, dragAmount ->
-                                                        dragDistance = (dragDistance + dragAmount).coerceIn(-140f, 140f)
+                                                        dragDistance = (dragDistance + dragAmount).coerceIn(-240.dp.toPx(), 240.dp.toPx())
                                                         change.consume()
                                                     },
                                                     onDragEnd = {
                                                         val completedDrag = dragDistance
                                                         dragDistance = 0f
-                                                        if (completedDrag < -84f || completedDrag > 84f) {
+                                                        if (kotlin.math.abs(completedDrag) >= swipeThreshold) {
                                                             scope.launch {
                                                                 try {
-                                                                    if (chatListFilter == "archive" && completedDrag > 84f) {
-                                                                        api.setConversationArchived(chat.id, false)
-                                                                    } else if (completedDrag < -84f) {
-                                                                        api.setConversationArchived(chat.id, true)
-                                                                    } else {
-                                                                        api.setConversationPinned(chat.id, chat.pinnedAt == null)
+                                                                    when {
+                                                                        chatListFilter == "archive" && completedDrag > 0f ->
+                                                                            api.setConversationArchived(chat.id, false)
+                                                                        completedDrag < 0f ->
+                                                                            api.setConversationArchived(chat.id, true)
+                                                                        else ->
+                                                                            api.setConversationPinned(chat.id, chat.pinnedAt == null)
                                                                     }
                                                                     loadChats()
                                                                 } catch (e: Exception) {
-                                                                    error = e.message ?: "Не удалось изменить настройки чата"
+                                                                    error = e.message ?: "Не удалось выполнить действие свайпа"
                                                                 }
                                                             }
                                                         }
+                                                    },
+                                                    onDragCancel = {
+                                                        dragDistance = 0f
                                                     }
                                                 )
                                             }
