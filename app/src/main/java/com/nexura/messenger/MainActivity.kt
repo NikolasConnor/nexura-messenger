@@ -45,9 +45,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -267,6 +271,12 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var searching by remember { mutableStateOf(false) }
     var openingDirectUserId by remember { mutableStateOf<String?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var motionMode by remember {
+        mutableStateOf(context.getSharedPreferences("nexura_ui_preferences", Context.MODE_PRIVATE)
+            .getString("motion_mode", "full") ?: "full")
+    }
+    val motionEnabled = motionMode != "off"
+    val motionDuration = when (motionMode) { "minimal" -> 120; "off" -> 0; else -> 260 }
     var lowDataMode by remember {
         mutableStateOf(context.getSharedPreferences("nexura_network", Context.MODE_PRIVATE)
             .getBoolean("low_data_mode", false))
@@ -1498,7 +1508,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
             onBackground = MainText, onSurface = MainText
         )
     ) {
-        Surface(Modifier.fillMaxSize(), color = Bg) {
+        Surface(Modifier.fillMaxSize().then(if (motionEnabled) Modifier.animateContentSize(tween(motionDuration)) else Modifier), color = Bg) {
             when {
                 !signedIn -> {
                     Column(
@@ -1667,6 +1677,39 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                         Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { settingsOpen = false; error = ""; notice = "" }) { Icon(Icons.Default.ArrowBack, "Назад", tint = MainText) }
                             Text("Настройки", color = MainText, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Card(
+                            Modifier.fillMaxWidth().padding(bottom = 18.dp)
+                                .then(if (motionEnabled) Modifier.animateContentSize(tween(motionDuration)) else Modifier),
+                            colors = CardDefaults.cardColors(containerColor = Surface1),
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("Анимации интерфейса", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text("Настройте плавность переходов и отклик элементов.", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+                                listOf("full" to "Полные", "minimal" to "Минимальные", "off" to "Выключены").forEach { (value, label) ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                motionMode = value
+                                                context.getSharedPreferences("nexura_ui_preferences", Context.MODE_PRIVATE)
+                                                    .edit().putString("motion_mode", value).apply()
+                                            }.padding(vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = motionMode == value,
+                                            onClick = {
+                                                motionMode = value
+                                                context.getSharedPreferences("nexura_ui_preferences", Context.MODE_PRIVATE)
+                                                    .edit().putString("motion_mode", value).apply()
+                                            },
+                                            colors = RadioButtonDefaults.colors(selectedColor = Accent)
+                                        )
+                                        Text(label, color = MainText, modifier = Modifier.padding(start = 8.dp))
+                                    }
+                                }
+                            }
                         }
                         Text("АККАУНТ", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Card(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 22.dp), colors = CardDefaults.cardColors(containerColor = Surface1), shape = RoundedCornerShape(18.dp)) {
@@ -3920,7 +3963,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                     var swipeDragOffset by remember(msg.id) { mutableStateOf(0f) }
                                     val swipeTranslation by animateFloatAsState(
                                         targetValue = swipeDragOffset,
-                                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+                                        animationSpec = if (motionEnabled) spring(dampingRatio = 0.78f, stiffness = 520f) else snap(),
                                         label = "message-swipe-reply"
                                     )
                                     Row(
@@ -3956,7 +3999,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                 bottomStart = if (mine) 20.dp else 6.dp,
                                                 bottomEnd = if (mine) 6.dp else 20.dp
                                             )).background(if (mine) chatBubbleColor else Color(0xFF211A35))
-                                                .animateContentSize(animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f))
+                                                .then(if (motionEnabled) Modifier.animateContentSize(animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f)) else Modifier)
                                                 .combinedClickable(
                                                     onClick = { reactionPickerFor = null; openMessageMenu = null },
                                                     onLongClick = { openMessageMenu = null; reactionPickerFor = msg.id }
@@ -4273,8 +4316,8 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                             val reactionsForMessage = messageReactions[msg.id].orEmpty()
                                             AnimatedVisibility(
                                                 visible = reactionsForMessage.isNotEmpty(),
-                                                enter = fadeIn() + expandVertically() + scaleIn(initialScale = 0.96f),
-                                                exit = fadeOut() + shrinkVertically()
+                                                enter = if (motionEnabled) fadeIn(tween(motionDuration)) + expandVertically(tween(motionDuration)) + scaleIn(initialScale = 0.96f) else EnterTransition.None,
+                                                exit = if (motionEnabled) fadeOut(tween(motionDuration)) + shrinkVertically(tween(motionDuration)) else ExitTransition.None
                                             ) {
                                                 Row(
                                                     Modifier.fillMaxWidth()
@@ -4306,8 +4349,8 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                         }
                                             AnimatedVisibility(
                                                 visible = reactionPickerFor == msg.id,
-                                                enter = fadeIn() + expandVertically(),
-                                                exit = fadeOut() + shrinkVertically()
+                                                enter = if (motionEnabled) fadeIn(tween(motionDuration)) + expandVertically(tween(motionDuration)) else EnterTransition.None,
+                                                exit = if (motionEnabled) fadeOut(tween(motionDuration)) + shrinkVertically(tween(motionDuration)) else ExitTransition.None
                                             ) {
                                                 Row(
                                                     Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 4.dp)
