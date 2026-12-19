@@ -6,7 +6,7 @@ type Chat={id:string;title:string;kind:string;mode:string;updated:string|null;un
 type Message={id:string;sender_id:string;content:string;created_at:string;message_type:string;reply_to_id?:string|null;edited_at?:string|null};
 type Section="all"|"unread"|"archive"|"contacts"|"calls"|"stories"|"settings";
 const time=(v?:string|null)=>v?new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"}).format(new Date(v)):"";
-const initials=(s:string)=>s.trim().split(/\\s+/).slice(0,2).map(x=>x[0]||"").join("").toUpperCase()||"N";
+const initials=(s:string)=>s.trim().split(/\s+/).slice(0,2).map(x=>x[0]||"").join("").toUpperCase()||"N";
 export default function App(){
  const [session,setSession]=useState<Session|null>(null),[user,setUser]=useState<User|null>(null),[ready,setReady]=useState(false);
  const [mode,setMode]=useState<"login"|"signup">("login"),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[name,setName]=useState(""),[busy,setBusy]=useState(false),[authError,setAuthError]=useState(""),[notice,setNotice]=useState("");
