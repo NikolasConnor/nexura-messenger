@@ -52,6 +52,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -2681,20 +2686,30 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                     Row(
                                         Modifier.fillMaxWidth().padding(vertical = 1.dp)
                                             .pointerInput(chat.id, chat.archivedAt, chat.pinnedAt, chatListFilter) {
-                                                var dragDistance = 0f
                                                 val swipeThreshold = 64.dp.toPx()
-                                                detectHorizontalDragGestures(
-                                                    onDragStart = {
-                                                        // A new gesture must never inherit distance from a cancelled one.
-                                                        dragDistance = 0f
-                                                    },
-                                                    onHorizontalDrag = { change, dragAmount ->
-                                                        dragDistance = (dragDistance + dragAmount).coerceIn(-240.dp.toPx(), 240.dp.toPx())
+                                                awaitEachGesture {
+                                                    var dragDistance = 0f
+                                                    val down = awaitFirstDown(
+                                                        requireUnconsumed = false,
+                                                        pass = PointerEventPass.Initial
+                                                    )
+                                                    val horizontalStart = awaitHorizontalTouchSlopOrCancellation(
+                                                        pointerId = down.id,
+                                                        pass = PointerEventPass.Initial
+                                                    ) { change, overSlop ->
+                                                        dragDistance += overSlop
                                                         change.consume()
-                                                    },
-                                                    onDragEnd = {
+                                                    }
+                                                    if (horizontalStart != null) {
+                                                        horizontalDrag(
+                                                            pointerId = horizontalStart.id,
+                                                            pass = PointerEventPass.Initial
+                                                        ) { change ->
+                                                            dragDistance = (dragDistance + change.positionChange().x)
+                                                                .coerceIn(-width.toFloat(), width.toFloat())
+                                                            change.consume()
+                                                        }
                                                         val completedDrag = dragDistance
-                                                        dragDistance = 0f
                                                         if (kotlin.math.abs(completedDrag) >= swipeThreshold) {
                                                             scope.launch {
                                                                 try {
@@ -2712,11 +2727,8 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                                 }
                                                             }
                                                         }
-                                                    },
-                                                    onDragCancel = {
-                                                        dragDistance = 0f
                                                     }
-                                                )
+                                                }
                                             }
                                             .clip(RoundedCornerShape(12.dp))
                                             .clickable { openChat(chat) }
