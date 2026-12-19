@@ -2705,7 +2705,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                             pointerId = horizontalStart.id,
                                                             pass = PointerEventPass.Initial
                                                         ) { change ->
-                                                            dragDistance = (dragDistance + change.positionChange().x)
+                                                            dragDistance = (dragDistance + (change.position.x - change.previousPosition.x))
                                                                 .coerceIn(-width.toFloat(), width.toFloat())
                                                             change.consume()
                                                         }
