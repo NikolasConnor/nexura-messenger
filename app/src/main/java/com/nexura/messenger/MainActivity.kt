@@ -4250,6 +4250,8 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                             listOf("❤️", "👍", "😂", "😮", "😢", "🔥").forEach { emoji ->
                                                                 AnimatedReactionPickerItem(
                                                                     emoji = emoji,
+                                                                    animationEnabled = motionEnabled,
+                                                                    durationMs = motionDuration,
                                                                     onClick = {
                                                                         openMessageMenu = null
                                                                         scope.launch {
@@ -4333,6 +4335,8 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                             emoji = reaction.emoji,
                                                             count = reaction.count,
                                                             selected = reaction.selectedByMe,
+                                                            animationEnabled = motionEnabled,
+                                                            durationMs = motionDuration,
                                                             onClick = {
                                                                 scope.launch {
                                                                     try {
@@ -5861,26 +5865,31 @@ private fun chatMessagePreview(message: MessageItem, ownUserId: String): String 
 }
 
 @Composable
-private fun AnimatedReactionPickerItem(emoji: String, onClick: () -> Unit) {
+private fun AnimatedReactionPickerItem(
+    emoji: String,
+    animationEnabled: Boolean,
+    durationMs: Int,
+    onClick: () -> Unit
+) {
     var pressed by remember(emoji) { mutableStateOf(false) }
+    val motionSpec = when {
+        !animationEnabled -> snap()
+        durationMs <= 120 -> tween<Float>(durationMillis = durationMs)
+        else -> spring(dampingRatio = 0.48f, stiffness = 520f)
+    }
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 1.28f else 1f,
-        animationSpec = spring(dampingRatio = 0.48f, stiffness = 520f),
+        targetValue = if (pressed && animationEnabled) 1.22f else 1f,
+        animationSpec = motionSpec,
         label = "reaction-picker-scale"
     )
-    val rotation by animateFloatAsState(
-        targetValue = 0f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 520f),
-        label = "reaction-picker-rotation"
-    )
     val lift by animateFloatAsState(
-        targetValue = if (pressed && emoji == "👍") -13f else if (pressed && emoji == "🔥") -5f else 0f,
-        animationSpec = spring(dampingRatio = 0.32f, stiffness = 420f),
+        targetValue = if (pressed && animationEnabled && emoji == "👍") -9f else if (pressed && animationEnabled && emoji == "🔥") -4f else 0f,
+        animationSpec = motionSpec,
         label = "reaction-picker-lift"
     )
-    LaunchedEffect(pressed) {
+    LaunchedEffect(pressed, animationEnabled, durationMs) {
         if (pressed) {
-            delay(150)
+            if (animationEnabled) delay(if (durationMs <= 120) 80 else 140)
             onClick()
             pressed = false
         }
@@ -5889,45 +5898,55 @@ private fun AnimatedReactionPickerItem(emoji: String, onClick: () -> Unit) {
         Modifier.size(38.dp).graphicsLayer {
             scaleX = scale
             scaleY = scale
-            rotationZ = rotation
             translationY = lift * density
-        }.clip(CircleShape).background(if (pressed) Accent.copy(alpha = 0.24f) else Surface2)
-            .clickable { if (!pressed) pressed = true },
+        }.clip(CircleShape).background(if (pressed && animationEnabled) Accent.copy(alpha = 0.24f) else Surface2)
+            .clickable {
+                if (!pressed) {
+                    if (animationEnabled) pressed = true else onClick()
+                }
+            },
         contentAlignment = Alignment.Center
     ) { Text(emoji, fontSize = 21.sp) }
 }
 
 @Composable
-private fun AnimatedReactionChip(emoji: String, count: Int, selected: Boolean, onClick: () -> Unit) {
+private fun AnimatedReactionChip(
+    emoji: String,
+    count: Int,
+    selected: Boolean,
+    animationEnabled: Boolean,
+    durationMs: Int,
+    onClick: () -> Unit
+) {
     var pulse by remember(emoji) { mutableStateOf(false) }
+    val floatSpec = when {
+        !animationEnabled -> snap()
+        durationMs <= 120 -> tween<Float>(durationMillis = durationMs)
+        else -> spring(dampingRatio = 0.46f, stiffness = 520f)
+    }
+    val colorSpec = when {
+        !animationEnabled -> snap()
+        durationMs <= 120 -> tween<Color>(durationMillis = durationMs)
+        else -> spring(stiffness = 420f)
+    }
     val scale by animateFloatAsState(
-        targetValue = if (pulse) 1.06f else 1f,
-        animationSpec = spring(dampingRatio = 0.46f, stiffness = 520f),
+        targetValue = if (pulse && animationEnabled) 1.04f else 1f,
+        animationSpec = floatSpec,
         label = "reaction-chip-scale"
     )
     val emojiScale by animateFloatAsState(
-        targetValue = if (pulse) 1.28f else 1f,
-        animationSpec = spring(dampingRatio = 0.42f, stiffness = 560f),
+        targetValue = if (pulse && animationEnabled) 1.18f else 1f,
+        animationSpec = floatSpec,
         label = "reaction-chip-emoji-scale"
     )
     val chipColor by animateColorAsState(
         targetValue = if (selected) Accent.copy(alpha = 0.92f) else Surface2.copy(alpha = 0.96f),
-        animationSpec = spring(stiffness = 420f),
+        animationSpec = colorSpec,
         label = "reaction-chip-color"
     )
-    val emojiRotation by animateFloatAsState(
-        targetValue = 0f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 520f),
-        label = "reaction-emoji-rotation"
-    )
-    val emojiLift by animateFloatAsState(
-        targetValue = if (pulse) -2f else 0f,
-        animationSpec = spring(dampingRatio = 0.48f, stiffness = 520f),
-        label = "reaction-emoji-lift"
-    )
-    LaunchedEffect(pulse) {
+    LaunchedEffect(pulse, animationEnabled, durationMs) {
         if (pulse) {
-            delay(300)
+            if (animationEnabled) delay(if (durationMs <= 120) 160 else 260)
             pulse = false
         }
     }
@@ -5938,24 +5957,22 @@ private fun AnimatedReactionChip(emoji: String, count: Int, selected: Boolean, o
             .clip(CircleShape)
             .background(chipColor)
             .border(1.dp, if (selected) Accent else SecondaryText.copy(alpha = 0.22f), CircleShape)
-            .clickable { if (!pulse) { pulse = true; onClick() } }
-            .animateContentSize(spring(dampingRatio = 0.82f, stiffness = 480f))
+            .clickable {
+                if (!pulse) {
+                    if (animationEnabled) pulse = true
+                    onClick()
+                }
+            }
+            .then(if (animationEnabled) Modifier.animateContentSize(floatSpec) else Modifier)
             .padding(horizontal = 9.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             emoji,
             fontSize = 14.sp,
-            modifier = Modifier.graphicsLayer {
-                rotationZ = emojiRotation
-                translationY = emojiLift * density
-                scaleX = emojiScale
-                scaleY = emojiScale
-            }
+            modifier = Modifier.graphicsLayer { scaleX = emojiScale; scaleY = emojiScale }
         )
-        AnimatedContent(targetState = count, label = "reaction-count") { value ->
-            Text(value.toString(), color = MainText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
-        }
+        Text(count.toString(), color = MainText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
     }
 }
 
