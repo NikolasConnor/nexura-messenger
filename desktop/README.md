@@ -9,6 +9,7 @@ Prerequisites: Node.js 22+, Rust stable with MSVC, Microsoft C++ Build Tools and
 ~~~powershell
 cd desktop
 npm install
+powershell -ExecutionPolicy Bypass -File .\scripts\generate-icon.ps1
 npm run tauri -- build
 ~~~
 
