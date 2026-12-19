@@ -271,6 +271,7 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
     var searching by remember { mutableStateOf(false) }
     var openingDirectUserId by remember { mutableStateOf<String?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
+    // User-controlled motion profile: full, minimal, or disabled.
     var motionMode by remember {
         mutableStateOf(context.getSharedPreferences("nexura_ui_preferences", Context.MODE_PRIVATE)
             .getString("motion_mode", "full") ?: "full")
