@@ -2690,23 +2690,20 @@ private fun NexuraApp(api: NexuraApi, store: SessionStore, authCallback: Uri?) {
                                                 awaitEachGesture {
                                                     var dragDistance = 0f
                                                     val down = awaitFirstDown(
-                                                        requireUnconsumed = false,
-                                                        pass = PointerEventPass.Initial
+                                                        requireUnconsumed = false
                                                     )
                                                     val horizontalStart = awaitHorizontalTouchSlopOrCancellation(
-                                                        pointerId = down.id,
-                                                        pass = PointerEventPass.Initial
+                                                        pointerId = down.id
                                                     ) { change, overSlop ->
                                                         dragDistance += overSlop
                                                         change.consume()
                                                     }
                                                     if (horizontalStart != null) {
                                                         horizontalDrag(
-                                                            pointerId = horizontalStart.id,
-                                                            pass = PointerEventPass.Initial
+                                                            pointerId = horizontalStart.id
                                                         ) { change ->
                                                             dragDistance = (dragDistance + (change.position.x - change.previousPosition.x))
-                                                                .coerceIn(-width.toFloat(), width.toFloat())
+                                                                .coerceIn(-size.width.toFloat(), size.width.toFloat())
                                                             change.consume()
                                                         }
                                                         val completedDrag = dragDistance
