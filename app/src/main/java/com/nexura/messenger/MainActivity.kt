@@ -5963,7 +5963,7 @@ private fun AnimatedReactionChip(
                     onClick()
                 }
             }
-            .then(if (animationEnabled) Modifier.animateContentSize(floatSpec) else Modifier)
+            .then(if (animationEnabled) Modifier.animateContentSize(if (durationMs <= 120) tween(durationMillis = durationMs) else spring(dampingRatio = 0.82f, stiffness = 480f)) else Modifier)
             .padding(horizontal = 9.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
