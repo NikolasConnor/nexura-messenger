@@ -23,6 +23,7 @@ data class MessageItem(val id: String, val senderId: String, val content: String
 
 class NexuraApi(private val store: SessionStore) {
     companion object {
+        private const val ANDROID_DATABASE_ENABLED = false
         const val BASE_URL = "https://lyhzawblxcvpgpjrkspc.supabase.co"
         const val PUBLIC_KEY = "sb_publishable_G-EJKck-KO2cgoxaMlg9ag_CQZvDUEY"
         const val AUTH_REDIRECT = "nexura://auth/callback"
@@ -37,6 +38,7 @@ class NexuraApi(private val store: SessionStore) {
     private val signedUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
 
     private suspend fun call(path: String, method: String = "GET", body: String? = null, auth: Boolean = true, prefer: String? = null): String = withContext(Dispatchers.IO) {
+        if (!ANDROID_DATABASE_ENABLED) throw IOException("Подключение Android-приложения к базе данных временно отключено. Веб-версия Nexura продолжает работать.")
         val requestBody = body?.toRequestBody(JSON)
         fun buildRequest(token: String?): Request {
             val builder = Request.Builder().url("$BASE_URL$path")
@@ -267,6 +269,7 @@ class NexuraApi(private val store: SessionStore) {
     }
 
     suspend fun sendImageMessage(chatId: String, bytes: ByteArray, mimeType: String) {
+        if (!ANDROID_DATABASE_ENABLED) throw IOException("Подключение Android-приложения к базе данных временно отключено. Веб-версия Nexura продолжает работать.")
         val uid = store.userId ?: throw IOException("Сессия истекла")
         if (mimeType !in listOf("image/jpeg", "image/png", "image/webp", "image/gif")) {
             throw IOException("Поддерживаются JPG, PNG, WEBP и GIF")
