@@ -1,0 +1,15 @@
+[package]
+name = "nexura-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Platform-independent domain core for Nexura Messenger"
+
+[lib]
+name = "nexura_core"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+uniffi = "0.29"
+
+[dev-dependencies]
